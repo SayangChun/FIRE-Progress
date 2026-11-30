@@ -187,11 +187,13 @@ def _stablecoin_block(data: dict, cfg) -> str:
         out.append("| 币种 | 数量 | 折人民币 |")
         out.append("| --- | ---: | ---: |")
         for row in sc["holdings"]:
+            # 数量保留 2 位小数：手动报数可能带零头（如 1306.17 / 769.8），
+            # 取整到个位会把「769.8 显示成 770」，账面就不是实际持仓了。
             out.append(
-                f"| {row['asset']} | {row['amount']:,.0f} | {money(row['value_cny'], cfg)} |"
+                f"| {row['asset']} | {row['amount']:,.2f} | {money(row['value_cny'], cfg)} |"
             )
         out.append(
-            f"| **稳定币合计** | **{sc['total_units']:,.0f}** | "
+            f"| **稳定币合计** | **{sc['total_units']:,.2f}** | "
             f"**{money(sc['value_cny'], cfg)}** |"
         )
         out.append("")

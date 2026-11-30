@@ -716,16 +716,16 @@
   },
   {
     "date": "2026-11-30",
-    "as_of": "2026-11-30T04:00:23+08:00",
-    "total_cny": 25054.85,
-    "progress_pct": 13.8549,
-    "stablecoin_cny": 13823.91,
-    "cash_cny": 5998.37,
+    "as_of": "2026-11-30T16:03:10+08:00",
+    "total_cny": 28885.65,
+    "progress_pct": 15.9733,
+    "stablecoin_cny": 13834.08,
+    "cash_cny": 9819.0,
     "sp500_cny": 1245.88,
     "ndx100_cny": 3986.69,
     "target_cny": 180837.21,
     "full_fire_cny": 382604.65,
     "departure_cny": 54113.0,
-    "fx_usd_cny": 6.674992
+    "fx_usd_cny": 6.663913
   }
 ]
