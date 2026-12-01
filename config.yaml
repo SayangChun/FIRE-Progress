@@ -389,6 +389,32 @@ life_plan:
         - {key: insurance, group: 医疗与应急, label: 保险（OSHC / 访客险）, monthly: 383.93, note: "AUD 20/周 × 52 ÷ 12 × 4.43。⚠️ 中国护照 WHV 不在 Medicare 互免范围；他已决定不参保，但在澳至少需一份访客/工作保险，否则一次急诊即可击穿应急金。估算"}
         - {key: supplies, group: 日常开销, label: 日用品与杂项, monthly: 383.93, note: "AUD 20/周 × 52 ÷ 12 × 4.43。估算"}
 
+    # 对照方案（未激活）：新西兰 WHV 期间（12 个月，可延至 15 个月）的生活成本。
+    #
+    # ⚠️ 与澳洲档一样，这是「积累期在海外开销」对照，**不是 FIRE 后的定居地**。
+    #    绝不激活为 profile 或 target_profile，否则三个门槛分母会被换成海外口径。
+    # ⚠️ 与澳洲档的关键差别：新西兰官方**强制要求全程全额医疗保险**（含住院），
+    #    与他「不参加任何医保」的红线直接冲突——这是签证硬条件，不是可选项。
+    #
+    # 汇率口径：NZD/CNY = 3.65（数据来源时点 2026-12-01，见顶层 nz_whv.fx_as_of）。
+    #    monthly 为折算后人民币；note 保留 NZD 周值，汇率变动按
+    #    「NZD 周值 × 52 ÷ 12 × 新汇率」重算，不改结构。
+    # ⚠️ 全部金额为估算，未实地验证；住宿为合住，与「独自居住生活」硬条件冲突。
+    newzealand-whv-share:
+      city: 新西兰（城市未定）
+      province: 海外
+      housing: share
+      household: 1
+      lifestyle: 极简 · WHV 打工
+      headline: 新西兰 · WHV 期间（12–15 个月）· 单人 · 合住 · 对照（未激活）
+      items:
+        - {key: rent, group: 住房与水电燃气, label: 住宿（合住 / 背包客栈周租）, monthly: 3479.67, note: "NZD 220/周 × 52 ÷ 12 × 3.65。⚠️ 合住，与独自居住硬条件冲突；WHV 过渡期建模，不代表最终生活方式。估算"}
+        - {key: food, group: 日常开销, label: 食品（自炊为主）, monthly: 2056.17, note: "NZD 130/周 × 52 ÷ 12 × 3.65。自炊、极少外食；按新西兰超市价格估算，未验证"}
+        - {key: transport, group: 日常开销, label: 交通, monthly: 474.50, note: "NZD 30/周 × 52 ÷ 12 × 3.65。估算；若购车须另计油费与保险并重核"}
+        - {key: telecom, group: 日常开销, label: 网络与手机, monthly: 237.25, note: "NZD 15/周 × 52 ÷ 12 × 3.65。估算"}
+        - {key: insurance, group: 医疗与应急, label: 医疗保险（签证强制）, monthly: 347.97, note: "NZD 22/周 × 52 ÷ 12 × 3.65。⚠️ 新西兰中国 WHV 官方要求 full medical insurance for the length of your stay（含住院），与他「不参保」红线直接冲突；这是签证硬条件，不可省。估算"}
+        - {key: supplies, group: 日常开销, label: 日用品与杂项, monthly: 316.33, note: "NZD 20/周 × 52 ÷ 12 × 3.65。估算"}
+
   # 一次性支出：不进入「月开销 × 12 ÷ 提取率」，单独加总。
   # 它们只在 FIRE 落地的那一年发生一次。
   one_off:
@@ -497,6 +523,77 @@ whv:
     whm_rate_low_threshold_aud: 45000
     whm_rate_high: 0.30
   note: "设想：大三起抽签，中签赴澳三年、靠攒下的钱回国 FIRE；未中则国内轻松工作。回国 FIRE 门槛仍按牡丹江口径 ¥180,837.21 / ¥382,604.65，不因本档改变。"
+
+# ------------------------------------------------------------
+# 新西兰 WHV 情景参数（未激活，不参与任何计算）
+# ------------------------------------------------------------
+# 与澳洲 whv 段分开：两者的签证机制、强制条件与攒钱量级完全不同。
+#
+# ⚠️ 这一段**不参与任何计算**：不会被 lifeplan / fire / render 读取，
+#    也不改变三个门槛、月开销、完成度或外推。它只是核算输入的记录。
+# ⚠️ `newzealand-whv-share` 档同样未激活，只作对照。
+#
+# 规则依据：新西兰移民局 China Working Holiday Visa 与
+#   Working Holiday Extension Work Visa 官方页（2026-12-01 核实）。
+# 名额与开放时间依据：2026 年中国名额 1,000、2026-07-02 开放（新西兰时间 10:00），
+#   先到先得、满额即关；来源为新闻与攻略报道，非移民局页面明示——
+#   官方页只写「visas available: each year 1,000」与当前状态 Closed，
+#   未写分配机制与开放日，故这里标注来源等级，抢签前须以官网当年公告为准。
+nz_whv:
+  enabled: false
+  fx_nzd_cny: 3.65 # 2026-12-01 前后中间价约 3.65（中行现汇买入 3.5996）；核算按当日真实汇率替换
+  fx_as_of: "2026-12-01"
+  visa:
+    subclass: "China Working Holiday Visa"
+    eligible_age: [18, 30]
+    annual_quota: 1000
+    # 先到先得，不是抽签；与澳洲 462 的 ballot 机制相反
+    allocation: first_come_first_served
+    allocation_source_note: "移民局官网未明示分配机制；先到先得来自媒体报道，抢签前以官网公告为准"
+    # 2026 年度已于 2026-07-02 开放并满额；2027 年度预计同类时间窗口
+    open_pattern: "每年 7 月初左右开放，具体日期以官网公告为准"
+    first_stay_months: 12
+    can_extend_to_months: 15
+    extension:
+      extra_months: 3
+      visa_cost_nzd: 800
+      # 必须在新西兰做满 3 个月季节性园艺/葡萄种植工作：
+      # 限于种植、养护、采摘、包装；苗圃与食品加工不算。可不连续、可换雇主。
+      required_seasonal_work: "3 months of seasonal horticulture or viticulture work"
+      eligible_tasks: "planting, maintaining, harvesting, or packing crops"
+      not_eligible: "plant nurseries, food processing and manufacturing"
+      once_only: true
+      note: "续到 15 个月的门槛比澳洲 3+6 个月低，但仍是体力季节工，与「低内耗坐岗」硬约束冲突"
+    same_employer_limit_months: 6
+    study_limit_months: 6
+    funds_nzd: 4200 # 另需离境机票钱，不含在此数内
+    # ⚠️ 与「不参保」红线正面冲突：官方原文 full medical insurance for the length of your stay
+    medical_insurance_required: true
+    medical_insurance_note: "签证硬条件，含住院；不参保红线在新西兰不成立，必须重新决定"
+    # 官网只写 acceptable English language test result、成绩 2 年内有效，未列具体分数
+    english: "须提供可接受的英语测试成绩，2 年内有效；具体考试与分数以申请时官网为准"
+    education: "至少高中毕业（gao zhong xue li），含 3 年全日制，须 CSSD 认证并附英文翻译"
+    residence: "通常居住中国、申请时人在中国；申请前 2 年内在境外不超过 2 年"
+    once_in_lifetime: true # 以前拿过新西兰 WHV 即使没用过也不能再申请
+    visa_fee_nzd_estimate: 500 # 估算，官网按国籍动态显示，抢签前核实
+  income_scenarios:
+    # 12 / 15 个月的净攒估算，NZD 口径；按 fx_nzd_cny 折人民币。全部为估算，非承诺。
+    # 税后按 NZ 税率：15,600 内 10.5% / 15,601–53,500 17.5% / 53,501–78,000 30%。
+    # 净攒 = 税后 − 周生活成本 × 52 ÷ 12 × 月数；签证、强制保险、机票见 one_off_cny。
+    conservative: {label: "保守·农场/服务业", hourly_nzd: 24, hours_per_week: 30, work_weeks: 44, weekly_living_nzd: 380}
+    neutral: {label: "现实中性", hourly_nzd: 25, hours_per_week: 36, work_weeks: 46, weekly_living_nzd: 430}
+    smooth: {label: "顺利·半技能", hourly_nzd: 28, hours_per_week: 40, work_weeks: 48, weekly_living_nzd: 480}
+  tax:
+    bracket_1: {up_to_nzd: 15600, rate: 0.105}
+    bracket_2: {up_to_nzd: 53500, rate: 0.175}
+    bracket_3: {up_to_nzd: 78000, rate: 0.30}
+  one_off_cny:
+    # 签证费约 NZD 500、延期 NZD 800、强制保险约 CNY 3,000、往返机票约 CNY 8,000，均估算
+    visa: 1825
+    extension: 2920
+    insurance: 3000
+    flights: 8000
+  note: "设想：2027 年起每年 7 月抢名额，抢到去 12 个月、做满 3 个月季节工延到 15 个月。回国 FIRE 门槛仍按牡丹江口径 ¥180,837.21 / ¥382,604.65，不因本档改变。"
 
 # ------------------------------------------------------------
 # 价格与汇率
