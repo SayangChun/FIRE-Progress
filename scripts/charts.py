@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import math
+from datetime import date as _date
 
 from .fmt import money
 
@@ -358,6 +359,392 @@ def curve_svg(
   {end_labels}
   <text class="fg-muted" x="{pad_l}" y="{height - 12}" font-size="10">{rows[0]['date']}</text>
   <text class="fg-muted" x="{pad_l + plot_w}" y="{height - 12}" text-anchor="end" font-size="10">{rows[-1]['date']}</text>
+</svg>
+"""
+
+
+# ---------------------------------------------------------------- 资产走势
+#
+# 和上面「进度曲线」的分工，别搞混：
+#   进度曲线 = 资产 ÷ 门槛（百分比，三条线）→ 回答「离目标还有多远」
+#   资产走势 = 资产账面值（¥，一条线）      → 回答「钱本身长成什么样」
+# 后者才看得出入金、回撤和跳变，前者被门槛拉平了起伏。两张图不是重复。
+
+# 分子里每一项对应的历史字段 → 图上的标注文字。
+# 用来识别「口径扩大」：某天某字段从无到有，说明那天把一项新资产纳进了分子。
+# 标签要短：三个跳变在图上只隔几十像素，长一个字符就可能撞在一起。
+_ASSET_FIELDS = (
+    ("ndx100_cny", "纳指纳入"),
+    ("stablecoin_cny", "稳定币纳入"),
+    ("cash_cny", "活钱纳入"),
+)
+
+# 手动报数的两项：环比明显上调时标出来——那不是行情赚的。
+_MANUAL_FIELDS = (
+    ("cash_cny", "活钱上调"),
+    ("stablecoin_cny", "稳定币上调"),
+)
+
+
+def _asset_breaks(raw: list[dict]) -> list[tuple[int, str]]:
+    """找出「不是行情」的跳变日，返回 [(索引, 标签)]。
+
+    两类：
+      1. **口径扩大**——新增字段的金额能解释当天总资产的跳幅（0.7–1.3 倍）。
+         为什么要比对跳幅、而不是「字段首次出现就标」：
+         2026-11-13 稳定币字段和活钱字段同一天首次出现，但当天总资产只涨了
+         约 ¥5,960——稳定币早就在分子里，只是那天才开始记字段。
+         按跳幅匹配就只标出活钱那一项，不会误标成「一天多了 1.38 万」。
+      2. **手动报数上调**——活钱/稳定币环比涨超 10% 且超过 ¥500。
+         本人不定期报数，某次把余额报高就是真入金，图上是个台阶。
+    """
+    out: list[tuple[int, str]] = []
+    for i in range(1, len(raw)):
+        prev, cur = raw[i - 1], raw[i]
+        # 起点锚是假设出来的点，跨过它的跳变不能当口径变化
+        if prev.get("_synthetic") or cur.get("_synthetic"):
+            continue
+        try:
+            delta = float(cur["total_cny"]) - float(prev["total_cny"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if delta <= 0:
+            continue
+
+        hit: str | None = None
+        for key, label in _ASSET_FIELDS:
+            if prev.get(key) or not cur.get(key):
+                continue
+            value = float(cur[key] or 0.0)
+            if value and 0.7 * delta <= value <= 1.3 * delta:
+                hit = label
+                break
+        if hit is None:
+            for key, label in _MANUAL_FIELDS:
+                before, after = prev.get(key), cur.get(key)
+                if not before or not after:
+                    continue
+                before, after = float(before), float(after)
+                if after - before > 500 and after / before - 1 > 0.10:
+                    hit = label
+                    break
+        if hit:
+            out.append((i, hit))
+    return out
+
+
+def asset_breaks(history: list[dict], cfg) -> list[tuple[str, str]]:
+    """跳变清单：[(日期, 说明)]，给 README 图注用。
+
+    图变窄之后（加了起点锚，实测段只占一成多宽度）竖虚线旁边放不下文字，
+    具体日期改由图注列出。这里和 `assets_curve_svg` 共用同一套判定，
+    避免图上标的和文字说的对不上。
+    """
+    raw = sorted(
+        (r for r in history if r.get("date") and r.get("total_cny") is not None),
+        key=lambda r: r["date"],
+    )
+    if len(raw) < 2:
+        return []
+
+    origin_date = str(cfg.display.get("assets_curve_origin_date") or "").strip()
+    origin_cny = cfg.display.get("assets_curve_origin_cny")
+    points: list[dict] = []
+    if origin_date and origin_cny is not None and origin_date < raw[0]["date"]:
+        points.append(
+            {"date": origin_date, "total_cny": float(origin_cny), "_synthetic": True}
+        )
+    points.extend({**r, "_synthetic": False} for r in raw)
+    return [(points[i]["date"], label) for i, label in _asset_breaks(points)]
+
+
+def assets_curve_svg(history: list[dict], cfg) -> str:
+    """资产走势：总资产账面值随时间的曲线（¥ 轴 + 面积填充）。
+
+    分两段画，因为这两段的性质完全不同：
+
+    - **无记录期**：`display.assets_curve_origin_date` 到第一条记录。
+      虚线、不填面积。起点金额 `display.assets_curve_origin_cny` 是**假设**，
+      不是实测——那天起本人没有记账，只知道「当时基本没钱」。
+      画成直线不代表这段时间匀速增长，只是没有别的信息可用。
+    - **实测期**：第一条记录到现在。实线 + 面积填充，
+      每个点都是当天 `data/history.json` 的原值。
+
+    ⚠️ 它**不是收益率曲线**。账面值的上升同时来自三件事：入金、口径扩大
+       （新资产纳入分子）、行情涨跌。三者在这张图上没有拆分，
+       所以不能拿首尾两点算「收益率」。口径扩大与手动报数上调的日子
+       用竖虚线标出来——那些台阶不是赚来的。
+
+    ⚠️ 有起点锚时纵轴从 0 起（资产不会是负数），代价是实测段被压扁；
+       没有起点锚时纵轴按数据范围自适应，日间波动才看得见。
+       两种情况都在图注里写明，别让读者自己猜。
+    """
+    width, height = 680, 320
+    pad_l, pad_r, pad_t, pad_b = 62, 74, 66, 34
+
+    raw = [r for r in history if r.get("date") and r.get("total_cny") is not None]
+    raw.sort(key=lambda r: r["date"])
+
+    if len(raw) < 2:
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+            f'width="{width}" height="{height}" role="img"><title>资产走势</title>'
+            f'<text x="{width / 2}" y="{height / 2}" text-anchor="middle" font-size="13" '
+            f'font-family="ui-sans-serif,system-ui,sans-serif" fill="#57606a">'
+            f"资产走势数据积累中（至少需要 2 天记录）</text></svg>"
+        )
+
+    sym = cfg.fire.get("currency_symbol", "¥")
+    masked = cfg.privacy.get("mode") == "masked"
+
+    # 起点锚：人生起点（高考结束），当时没记账，按假设金额起算。
+    # 只影响这张图的左端，不参与任何计算，也不写进 history。
+    origin_date = str(cfg.display.get("assets_curve_origin_date") or "").strip()
+    origin_cny = cfg.display.get("assets_curve_origin_cny")
+    has_origin = (
+        bool(origin_date)
+        and origin_cny is not None
+        and origin_date < raw[0]["date"]
+    )
+
+    points: list[dict] = []
+    if has_origin:
+        points.append(
+            {
+                "date": origin_date,
+                "total_cny": float(origin_cny),
+                "_synthetic": True,
+            }
+        )
+    points.extend({**r, "_synthetic": False} for r in raw)
+
+    ords = [_date.fromisoformat(p["date"]).toordinal() for p in points]
+    vals = [float(p["total_cny"]) for p in points]
+    x0, x1 = ords[0], ords[-1]
+    if x1 == x0:
+        x1 = x0 + 1
+
+    # Y 轴范围：资产不会是负数，下沿不越过 0；
+    # 有起点锚（0 元）时自然从 0 起，没有锚时按数据自适应。
+    lo, hi = min(vals), max(vals)
+    span = max(hi - lo, 1.0)
+    lo_p = max(lo - span * 0.14, 0.0) if lo >= 0 else lo - span * 0.14
+    hi_p = hi + span * 0.16
+    rough = max((hi_p - lo_p) / 4, 1e-6)
+    mag = 10 ** math.floor(math.log10(rough))
+    step = 10 * mag
+    for m in (1, 2, 2.5, 5, 10):
+        candidate = m * mag
+        ticks = math.ceil((hi_p - lo_p) / candidate)
+        if 3 <= ticks <= 6:
+            step = candidate
+            break
+    y_lo = math.floor(lo_p / step) * step
+    y_hi = math.ceil(hi_p / step) * step
+    if y_hi - y_lo < step:
+        y_hi = y_lo + step
+
+    plot_w = width - pad_l - pad_r
+    plot_h = height - pad_t - pad_b
+    base = pad_t + plot_h
+    split = 1 if has_origin else 0
+
+    # X 轴分两段，无记录期压到左侧三成宽度。
+    # 为什么压：472 天的假设段如果按真实比例，会吃掉八成图面，
+    # 把 68 天的实测数据挤成一根竖线——那张图就只剩一条直线，没有信息量。
+    # 断轴处画斜杠标记、图例写明「时间轴已压缩」，不藏着。
+    ghost_px = plot_w * 0.32 if has_origin else 0.0
+    real_px = plot_w - ghost_px
+    first_real_ord = ords[split]
+    ghost_span = max(first_real_ord - x0, 1)
+    real_span = max(x1 - first_real_ord, 1)
+
+    def x_at(o: int) -> float:
+        if has_origin and o <= first_real_ord:
+            return pad_l + ghost_px * (o - x0) / ghost_span
+        return pad_l + ghost_px + real_px * (o - first_real_ord) / real_span
+
+    def y_at(v: float) -> float:
+        return pad_t + plot_h * (1 - (v - y_lo) / (y_hi - y_lo))
+
+    pts = [(x_at(o), y_at(v)) for o, v in zip(ords, vals)]
+
+    # 无记录期：只有一条虚线，不填面积。
+    # 面积只覆盖实测段，是为了让「哪里开始有数据」一眼可辨——
+    # 如果把假设段也填上色，整条曲线看起来就都像实测了。
+    ghost = ""
+    if has_origin:
+        ghost = (
+            f'<path d="M{pts[0][0]:.1f},{pts[0][1]:.1f} '
+            f'L{pts[1][0]:.1f},{pts[1][1]:.1f}" class="ghost"/>'
+        )
+
+    real = pts[split:]
+    line = " ".join(
+        f"{'M' if i == 0 else 'L'}{x:.1f},{y:.1f}" for i, (x, y) in enumerate(real)
+    )
+    area = f"{line} L{real[-1][0]:.1f},{base:.1f} L{real[0][0]:.1f},{base:.1f} Z"
+
+    # 图例：只在有起点锚时出现，用来区分「实测」与「无记录的假设段」。
+    # 「时间轴已压缩」必须写出来——否则读者会以为左段那 472 天真有那么短。
+    legend = ""
+    if has_origin:
+        ghost_days = first_real_ord - x0
+        legend = (
+            f'<line class="legend-real" x1="{pad_l}" y1="14" x2="{pad_l + 20}" y2="14"/>'
+            f'<text class="fg-muted" x="{pad_l + 26}" y="18" font-size="10">'
+            f"实测记录 {len(raw)} 天</text>"
+            f'<line class="legend-ghost" x1="{pad_l + 132}" y1="14" x2="{pad_l + 152}" y2="14"/>'
+            f'<text class="fg-muted" x="{pad_l + 158}" y="18" font-size="10">'
+            f"无记录期 {ghost_days} 天 · 按 {money(origin_cny, cfg, decimals=0)} 起算"
+            f"（假设，非实测；时间轴已压缩）</text>"
+        )
+
+    # 断轴标记：分界处两个斜杠，提示左右两段比例不同。
+    axis_break = ""
+    if has_origin:
+        bx = pad_l + ghost_px
+        axis_break = (
+            f'<line class="axis-break" x1="{bx - 5:.1f}" y1="{base + 6:.1f}" '
+            f'x2="{bx + 1:.1f}" y2="{base - 6:.1f}"/>'
+            f'<line class="axis-break" x1="{bx + 3:.1f}" y1="{base + 6:.1f}" '
+            f'x2="{bx + 9:.1f}" y2="{base - 6:.1f}"/>'
+        )
+
+    # 网格与纵轴刻度（左侧，与同页其他图对齐）。
+    # masked 模式下不写刻度数字——形状可以露，金额不行。
+    grid: list[str] = []
+    tick = y_lo
+    guard = 0
+    while tick <= y_hi + step * 1e-6 and guard < 12:
+        y = y_at(tick)
+        grid.append(
+            f'<line class="grid" x1="{pad_l}" y1="{y:.1f}" x2="{pad_l + plot_w}" y2="{y:.1f}"/>'
+        )
+        if not masked:
+            grid.append(
+                f'<text class="fg-muted" x="{pad_l - 8}" y="{y + 3.5:.1f}" text-anchor="end" '
+                f'font-size="10">{sym}{tick:,.0f}</text>'
+            )
+        tick += step
+        guard += 1
+
+    # 口径扩大 / 手动报数上调日：这些台阶不是赚来的，必须标出来。
+    # 实测段太窄时标签会糊成一团——宽度不够就只画虚线，日期交给 README 图注。
+    marks: list[str] = []
+    show_labels = real_px > 240
+    for idx, label in _asset_breaks(points):
+        mx = pts[idx][0]
+        marks.append(
+            f'<line class="mark" x1="{mx:.1f}" y1="{pad_t}" x2="{mx:.1f}" y2="{base:.1f}"/>'
+        )
+        if not show_labels:
+            continue
+        anchor = "end" if mx > pad_l + plot_w * 0.7 else "start"
+        tx = mx - 4 if anchor == "end" else mx + 4
+        marks.append(
+            f'<text class="fg-muted" x="{tx:.1f}" y="{pad_t - 9}" text-anchor="{anchor}" '
+            f'font-size="9">{label}</text>'
+        )
+
+    # X 轴：起点 / 数据开始日 / 终点。
+    # 有起点锚时中间那个刻度标「第一条实测记录」，比标日期中点有用得多——
+    # 它正好落在断轴上，一眼能看出数据是从哪里开始有的。
+    if has_origin:
+        label_points = [(x0, "start"), (first_real_ord, "middle"), (x1, "end")]
+    else:
+        label_points = [(x0, "start"), ((x0 + x1) // 2, "middle"), (x1, "end")]
+    xlabels = ""
+    for o, anchor in label_points:
+        if anchor == "middle" and (
+            x_at(o) - x_at(x0) < 80 or x_at(x1) - x_at(o) < 80
+        ):
+            continue
+        xlabels += (
+            f'<text class="fg-muted" x="{x_at(o):.1f}" y="{height - 12}" '
+            f'text-anchor="{anchor}" font-size="10">'
+            f"{_date.fromordinal(o).isoformat()}</text>"
+        )
+
+    ex, ey = pts[-1]
+    breaks = _asset_breaks(points)
+    break_txt = "、".join(f'{points[i]["date"]} {lb}' for i, lb in breaks)
+    break_desc = f"竖虚线为口径扩大或手动报数上调日：{break_txt}。" if break_txt else ""
+
+    first_txt = money(raw[0]["total_cny"], cfg, decimals=0)
+    last_txt = money(raw[-1]["total_cny"], cfg, decimals=0)
+    if has_origin:
+        head = (
+            f"起点 {origin_date} 按 {money(origin_cny, cfg, decimals=0)} 起算，"
+            f"是假设不是实测（本人当时没有记账），图上用虚线表示、不填面积；"
+            f"实测从 {raw[0]['date']} 的 {first_txt} 开始，"
+            f"到 {raw[-1]['date']} 的 {last_txt}，共 {len(raw)} 个实测点。"
+        )
+    else:
+        head = (
+            f"从 {raw[0]['date']} 的 {first_txt} 到 {raw[-1]['date']} 的 {last_txt}，"
+            f"共 {len(raw)} 个实测点。"
+        )
+    axis_note = "纵轴从 0 起。" if y_lo <= 0 else "纵轴不从 0 起，按数据范围自适应。"
+    desc = f"{head}上升同时来自入金、口径扩大与行情，不是收益率。{break_desc}{axis_note}"
+
+    if has_origin:
+        start_dots = (
+            f'<circle cx="{pts[0][0]:.1f}" cy="{pts[0][1]:.1f}" r="3" class="dot-ghost"/>'
+            f'<circle cx="{pts[1][0]:.1f}" cy="{pts[1][1]:.1f}" r="2.6" class="dot" opacity="0.55"/>'
+        )
+    else:
+        start_dots = (
+            f'<circle cx="{pts[0][0]:.1f}" cy="{pts[0][1]:.1f}" r="2.6" class="dot" opacity="0.55"/>'
+        )
+
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-label="资产走势：账面值 {first_txt} 到 {last_txt}">
+  <title>资产走势（账面值）</title>
+  <desc>{desc}</desc>
+  <defs>
+    <linearGradient id="acFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" class="ac-a" stop-opacity="0.26"/>
+      <stop offset="100%" class="ac-b" stop-opacity="0.02"/>
+    </linearGradient>
+    <style>
+      .fg-muted {{ fill: #57606a; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }}
+      .fg-end {{ fill: #1f2328; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }}
+      .grid {{ stroke: #d8dee4; stroke-width: 1; stroke-dasharray: 3 4; }}
+      .mark {{ stroke: #b9c0c8; stroke-width: 1; stroke-dasharray: 2 3; }}
+      .axis-break {{ stroke: #8b949e; stroke-width: 1.5; stroke-linecap: round; }}
+      .line {{ fill: none; stroke: #2563eb; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }}
+      .ghost {{ fill: none; stroke: #2563eb; stroke-width: 1.6; stroke-dasharray: 5 4; opacity: 0.5; }}
+      .dot {{ fill: #2563eb; }}
+      .dot-ghost {{ fill: none; stroke: #2563eb; stroke-width: 1.6; opacity: 0.7; }}
+      .legend-real {{ stroke: #2563eb; stroke-width: 2; }}
+      .legend-ghost {{ stroke: #2563eb; stroke-width: 1.6; stroke-dasharray: 5 4; opacity: 0.5; }}
+      .ac-a, .ac-b {{ stop-color: #2563eb; }}
+      @media (prefers-color-scheme: dark) {{
+        .fg-muted {{ fill: #8b949e; }}
+        .fg-end {{ fill: #e6edf3; }}
+        .grid {{ stroke: #30363d; }}
+        .mark {{ stroke: #4d545c; }}
+        .line {{ stroke: #60a5fa; }}
+        .ghost {{ stroke: #60a5fa; }}
+        .dot {{ fill: #60a5fa; }}
+        .dot-ghost {{ stroke: #60a5fa; }}
+        .legend-real {{ stroke: #60a5fa; }}
+        .legend-ghost {{ stroke: #60a5fa; }}
+        .ac-a, .ac-b {{ stop-color: #60a5fa; }}
+      }}
+    </style>
+  </defs>
+  {legend}
+  {''.join(grid)}
+  {''.join(marks)}
+  {axis_break}
+  {ghost}
+  <path d="{area}" fill="url(#acFill)"/>
+  <path d="{line}" class="line"/>
+  {start_dots}
+  <circle cx="{ex:.1f}" cy="{ey:.1f}" r="3.6" class="dot"/>
+  <text class="fg-end" x="{ex + 9:.1f}" y="{ey + 4:.1f}" font-size="11.5" font-weight="600">{money(vals[-1], cfg, decimals=0)}</text>
+  {xlabels}
 </svg>
 """
 

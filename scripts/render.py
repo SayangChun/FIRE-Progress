@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from datetime import date as _date
+
 from .blocks import (
     _freshness,
     _fulltime_block,
@@ -14,7 +16,14 @@ from .blocks import (
     _warnings_block,
     _wall_chart_block,
 )
-from .charts import curve_svg, dual_progress_svg, progress_svg, wall_chart_svg
+from .charts import (
+    asset_breaks,
+    assets_curve_svg,
+    curve_svg,
+    dual_progress_svg,
+    progress_svg,
+    wall_chart_svg,
+)
 from .fmt import money
 
 START_MARK = "<!-- FIRE:START -->"
@@ -79,6 +88,69 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
         if cap_note:
             out.append(">")
             out.append(f"> ⚠️ {cap_note}")
+        out.append("")
+
+    # 资产走势紧跟进度曲线：两张图讲同一件事的两个尺度——
+    # 上一张是「资产 ÷ 门槛」的百分比，这一张是「账面值本身」的金额。
+    # 百分比被门槛拉平了起伏，金额才看得出入金、回撤和口径台阶。
+    if cfg.display.get("show_assets_curve", True) and history:
+        rows = sorted(
+            (r for r in history if r.get("total_cny") is not None),
+            key=lambda r: r.get("date") or "",
+        )
+        out.append("### 资产走势")
+        out.append("")
+        out.append("![资产走势（账面值）](reports/assets.svg)")
+        out.append("")
+        origin_date = str(cfg.display.get("assets_curve_origin_date") or "").strip()
+        origin_cny = cfg.display.get("assets_curve_origin_cny")
+        has_origin = bool(origin_date) and origin_cny is not None
+        if len(rows) >= 2:
+            last_txt = money(rows[-1]["total_cny"], cfg, decimals=0)
+            if has_origin:
+                out.append(
+                    f"> 上面那张画的是「资产 ÷ 门槛」，这张画的是**账面值本身**。"
+                    f"起点 {origin_date}（无记录），实测从 "
+                    f"{money(rows[0]['total_cny'], cfg, decimals=0)}（{rows[0]['date']}）"
+                    f"到 {last_txt}（{rows[-1]['date']}）。"
+                )
+            else:
+                out.append(
+                    f"> 上面那张画的是「资产 ÷ 门槛」，这张画的是**账面值本身**："
+                    f"从 {money(rows[0]['total_cny'], cfg, decimals=0)}（{rows[0]['date']}）"
+                    f"到 {last_txt}（{rows[-1]['date']}）。"
+                )
+            out.append(">")
+        if has_origin and rows:
+            gap_days = (
+                _date.fromisoformat(rows[0]["date"])
+                - _date.fromisoformat(origin_date)
+            ).days
+            out.append(
+                f"> ⚠️ **{origin_date} 到 {rows[0]['date']} 这段没有记账**，"
+                f"起点按 {money(origin_cny, cfg, decimals=0)} 起算是**假设不是实测**："
+                "画成虚线、不填面积，左段时间轴也压缩了（断轴标记就在 "
+                f"{rows[0]['date']} 那里），否则那 {gap_days} 天空白会把 "
+                f"{len(rows)} 天实测挤成一根竖线。直线不代表匀速增长，只是没有别的信息。"
+            )
+            out.append(">")
+        jumps = asset_breaks(history, cfg)
+        jump_txt = "（" + "、".join(f"{d} {lb}" for d, lb in jumps) + "）" if jumps else ""
+        out.append(
+            "> ⚠️ 它**不是收益率曲线**。账面值的上升同时来自**入金、口径扩大、行情**三件事，"
+            "这张图没有把它们拆开——所以首尾两点不能拿来算收益。"
+            f"竖虚线是口径扩大或手动报数上调的日子{jump_txt}，那些台阶不是赚来的。"
+        )
+        out.append(">")
+        if has_origin:
+            out.append(
+                "> ⚠️ 纵轴**从 0 起**（资产不会是负数），所以整体走势比上一张平；"
+                "纵向细节看上面的进度曲线。"
+            )
+        else:
+            out.append(
+                "> ⚠️ 纵轴**不从 0 起**（按数据范围自适应），波动看起来会比实际剧烈；读刻度，别读斜率。"
+            )
         out.append("")
 
     if cfg.display.get("show_progress_bar", True):

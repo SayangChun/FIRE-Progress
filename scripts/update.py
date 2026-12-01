@@ -415,6 +415,11 @@ def main() -> int:
         (cfgmod.REPORTS_DIR / "curve.svg").write_text(svg, encoding="utf-8")
         print(f"→ 已写出 reports/curve.svg（{len(history)} 个数据点）")
 
+    if cfg.display.get("show_assets_curve", True):
+        svg = rendermod.assets_curve_svg(history, cfg)
+        (cfgmod.REPORTS_DIR / "assets.svg").write_text(svg, encoding="utf-8")
+        print(f"→ 已写出 reports/assets.svg（{len(history)} 个数据点）")
+
     if cfg.display.get("show_wall_chart", True) and data.get("wall_chart"):
         svg = rendermod.wall_chart_svg(history, data, cfg)
         if svg:

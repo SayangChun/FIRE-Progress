@@ -169,7 +169,7 @@ ok("挂图开关关闭 -> wall_chart 为 None", off_wall_data["wall_chart"] is N
 
 # update.py 一律经 render 调图表（render 是拼接层，实现都在 charts）。
 # 少 re-export 一个函数，CI 会在 --mock 那步整条挂掉，这里钉死。
-for _fn in ("progress_svg", "dual_progress_svg", "curve_svg", "wall_chart_svg"):
+for _fn in ("progress_svg", "dual_progress_svg", "curve_svg", "assets_curve_svg", "wall_chart_svg"):
     ok(f"render 暴露 {_fn}", hasattr(rendermod, _fn))
 
 print()

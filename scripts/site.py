@@ -436,6 +436,9 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
   <h2>进度曲线</h2>
   {fig("curve.svg", "FIRE 进度曲线", "竖虚线是口径调整日，那天目标变了，所以曲线出现台阶。")}
 
+  <h2>资产走势</h2>
+  {fig("assets.svg", "资产走势（账面值）", "账面值本身，不是收益率。左侧虚线是无记录期：按假设起算、时间轴已压缩。竖虚线是口径扩大或手动报数上调日。")}
+
   <h2>资产构成</h2>
   <table>
     <tr><th>资产</th><th class="num">市值</th><th class="num">占比</th></tr>
@@ -476,7 +479,7 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # 图表直接复用 update.py 生成的 SVG
-    for svg in ("curve.svg", "progress.svg", "wall_chart.svg"):
+    for svg in ("curve.svg", "progress.svg", "assets.svg", "wall_chart.svg"):
         src = cfgmod.REPORTS_DIR / svg
         if src.exists():
             shutil.copy2(src, out_dir / svg)
