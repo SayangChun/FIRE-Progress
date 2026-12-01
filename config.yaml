@@ -369,11 +369,17 @@ life_plan:
     #    所以这一档只用于核算「在澳三年能攒多少」，绝不激活为 profile 或 target_profile。
     #    激活它会把出发门槛与三个不工作门槛一并换成澳洲口径，进度条分母随之跳变。
     #
+    # ⚠️ **口径边界（2026-12-01 本人明确）**：在澳这几年他「不是 FIRE，而是努力工作
+    #    赚取回国 FIRE 资金」，会按签证规则去做，不按 FIRE 生活方式去想。
+    #    因此「低内耗 / 坐岗 / 独自居住 / 不参保」这些 FIRE 后的硬约束
+    #    **不适用于本档**——它们约束的是回国 FIRE 后的生活，不是海外积累期的工与住。
+    #    本档只按「签证规则下实际会发生什么」建模，不用 FIRE 判据评判它。
+    #
     # 汇率口径：AUD/CNY = 4.43（数据来源时点 2026-11-28，见顶层 whv.fx_as_of）。
     #    monthly 是折算后的人民币；每条 note 保留 AUD 原值，汇率变动时按
     #    「AUD 周值 × 52 ÷ 12 × 新汇率」重算即可，不必改结构。
-    # ⚠️ 全部金额为估算，未实地验证；住宿为合住，与「独自居住生活」的硬条件冲突——
-    #    这一档 modeling 的是 WHV 这段过渡期，不是他最终想要的生活方式。
+    # ⚠️ 全部金额为估算，未实地验证；住宿按合住建模，因为那是 WHV 积累期的现实，
+    #    不代表回国 FIRE 后的生活方式。
     australia-whv-share:
       city: 澳大利亚（城市未定）
       province: 海外
@@ -382,24 +388,31 @@ life_plan:
       lifestyle: 极简 · WHV 打工
       headline: 澳大利亚 · WHV 期间 · 单人 · 合住 · 对照（未激活）
       items:
-        - {key: rent, group: 住房与水电燃气, label: 住宿（share house / 背包客栈周租）, monthly: 4223.27, note: "AUD 220/周 × 52 ÷ 12 × 4.43。⚠️ 合住，与独自居住的硬条件冲突；WHV 过渡期建模，不代表最终生活方式。汇率变动按 AUD 220/周 重算。估算"}
+        - {key: rent, group: 住房与水电燃气, label: 住宿（share house / 背包客栈周租）, monthly: 4223.27, note: "AUD 220/周 × 52 ÷ 12 × 4.43。合住是 WHV 积累期的现实安排，不适用回国 FIRE 后的独自居住判据。汇率变动按 AUD 220/周 重算。估算"}
         - {key: food, group: 日常开销, label: 食品（自炊为主）, monthly: 2495.57, note: "AUD 130/周 × 52 ÷ 12 × 4.43。自炊、极少外食；按澳洲超市价格估算，未验证"}
         - {key: transport, group: 日常开销, label: 交通, monthly: 479.92, note: "AUD 25/周 × 52 ÷ 12 × 4.43。估算；若购车须另计油费与保险并重核"}
         - {key: telecom, group: 日常开销, label: 网络与手机, monthly: 287.95, note: "AUD 15/周 × 52 ÷ 12 × 4.43。估算"}
-        - {key: insurance, group: 医疗与应急, label: 保险（OSHC / 访客险）, monthly: 383.93, note: "AUD 20/周 × 52 ÷ 12 × 4.43。⚠️ 中国护照 WHV 不在 Medicare 互免范围；他已决定不参保，但在澳至少需一份访客/工作保险，否则一次急诊即可击穿应急金。估算"}
+        - {key: insurance, group: 医疗与应急, label: 保险（OSHC / 访客险）, monthly: 383.93, note: "AUD 20/周 × 52 ÷ 12 × 4.43。中国护照 WHV 不在 Medicare 互免范围；海外积累期按当地规则买保险，与回国 FIRE 后的不参保口径分开。估算"}
         - {key: supplies, group: 日常开销, label: 日用品与杂项, monthly: 383.93, note: "AUD 20/周 × 52 ÷ 12 × 4.43。估算"}
 
     # 对照方案（未激活）：新西兰 WHV 期间（12 个月，可延至 15 个月）的生活成本。
     #
     # ⚠️ 与澳洲档一样，这是「积累期在海外开销」对照，**不是 FIRE 后的定居地**。
     #    绝不激活为 profile 或 target_profile，否则三个门槛分母会被换成海外口径。
+    #
+    # ⚠️ **口径边界（2026-12-01 本人明确）**：在海外这几年他「不是 FIRE，而是努力工作
+    #    赚取回国 FIRE 资金」，会按签证规则去做，不按 FIRE 生活方式去想。
+    #    「低内耗 / 坐岗 / 独自居住 / 不参保」是回国 FIRE 后的硬约束，**不适用于本档**；
+    #    按签证规则购买全额医疗保险、做季节工、合住，都是积累期的既定安排，不是立场冲突。
+    #
     # ⚠️ 与澳洲档的关键差别：新西兰官方**强制要求全程全额医疗保险**（含住院），
-    #    与他「不参加任何医保」的红线直接冲突——这是签证硬条件，不是可选项。
+    #    这是签证硬条件，必须计入在澳/在新建模成本；不参保口径只在回国 FIRE 后适用。
     #
     # 汇率口径：NZD/CNY = 3.65（数据来源时点 2026-12-01，见顶层 nz_whv.fx_as_of）。
     #    monthly 为折算后人民币；note 保留 NZD 周值，汇率变动按
     #    「NZD 周值 × 52 ÷ 12 × 新汇率」重算，不改结构。
-    # ⚠️ 全部金额为估算，未实地验证；住宿为合住，与「独自居住生活」硬条件冲突。
+    # ⚠️ 全部金额为估算，未实地验证；住宿按合住建模，因为那是 WHV 积累期的现实，
+    #    不代表回国 FIRE 后的生活方式。
     newzealand-whv-share:
       city: 新西兰（城市未定）
       province: 海外
@@ -408,11 +421,11 @@ life_plan:
       lifestyle: 极简 · WHV 打工
       headline: 新西兰 · WHV 期间（12–15 个月）· 单人 · 合住 · 对照（未激活）
       items:
-        - {key: rent, group: 住房与水电燃气, label: 住宿（合住 / 背包客栈周租）, monthly: 3479.67, note: "NZD 220/周 × 52 ÷ 12 × 3.65。⚠️ 合住，与独自居住硬条件冲突；WHV 过渡期建模，不代表最终生活方式。估算"}
+        - {key: rent, group: 住房与水电燃气, label: 住宿（合住 / 背包客栈周租）, monthly: 3479.67, note: "NZD 220/周 × 52 ÷ 12 × 3.65。合住是 WHV 积累期的现实安排，不适用回国 FIRE 后的独自居住判据。估算"}
         - {key: food, group: 日常开销, label: 食品（自炊为主）, monthly: 2056.17, note: "NZD 130/周 × 52 ÷ 12 × 3.65。自炊、极少外食；按新西兰超市价格估算，未验证"}
         - {key: transport, group: 日常开销, label: 交通, monthly: 474.50, note: "NZD 30/周 × 52 ÷ 12 × 3.65。估算；若购车须另计油费与保险并重核"}
         - {key: telecom, group: 日常开销, label: 网络与手机, monthly: 237.25, note: "NZD 15/周 × 52 ÷ 12 × 3.65。估算"}
-        - {key: insurance, group: 医疗与应急, label: 医疗保险（签证强制）, monthly: 347.97, note: "NZD 22/周 × 52 ÷ 12 × 3.65。⚠️ 新西兰中国 WHV 官方要求 full medical insurance for the length of your stay（含住院），与他「不参保」红线直接冲突；这是签证硬条件，不可省。估算"}
+        - {key: insurance, group: 医疗与应急, label: 医疗保险（签证强制）, monthly: 347.97, note: "NZD 22/周 × 52 ÷ 12 × 3.65。新西兰中国 WHV 官方要求 full medical insurance for the length of your stay（含住院）。按签证规则购买，与回国 FIRE 后的不参保口径分开。估算"}
         - {key: supplies, group: 日常开销, label: 日用品与杂项, monthly: 316.33, note: "NZD 20/周 × 52 ÷ 12 × 3.65。估算"}
 
   # 一次性支出：不进入「月开销 × 12 ÷ 提取率」，单独加总。
@@ -461,7 +474,10 @@ sources:
 # ⚠️ 这一段**不参与任何计算**：不会被 lifeplan / fire / render 读取，
 #    也不改变三个门槛、月开销、完成度或外推。它只是核算输入的记录。
 # ⚠️ `australia-whv-share` 档同样未激活，只作对照；
-#    它 modeling 的是在澳过渡期开销，不是回国 FIRE 后的生活口径。
+#    它 modeling 的是在澳积累期开销，不是回国 FIRE 后的生活口径。
+# ⚠️ 本人明确（2026-12-01）：海外这几年「不是 FIRE，而是努力工作赚取回国 FIRE 资金」，
+#    会按签证规则去做。指定的体力/偏远岗位是续签条件，不是与 FIRE 判据的冲突——
+#    那些判据只约束回国后的生活。
 #
 # 规则依据：澳大利亚内政部 462 签证页与驻华使馆公告（2026-11-28 核实）。
 # 中签率依据：2024 年 34,161 人申请 / 5,000 名额 = 14.64%；
@@ -483,7 +499,7 @@ whv:
     specified_work_for_second_days: 88 # ≥3 个最短日历月
     specified_work_for_third_days: 179 # ≥6 个最短日历月
     # 指定工作行业：偏远/北澳旅游酒店、动植物种植采摘包装、渔业、林业、建筑、灾害重建
-    # ⚠️ 与「低内耗、坐岗、不轮岗、低人际、可随时停」的硬约束直接冲突
+    # 这是续签硬条件；本人明确会按规则做，FIRE 后的工作判据不适用于这段积累期
     specified_work_note: "想续到第三年，必须做满 3+6 个月指定工作，多为体力/轮班/偏远岗位"
     same_employer_limit_months: 6
     first_visa_fee_aud: 840
@@ -532,6 +548,9 @@ whv:
 # ⚠️ 这一段**不参与任何计算**：不会被 lifeplan / fire / render 读取，
 #    也不改变三个门槛、月开销、完成度或外推。它只是核算输入的记录。
 # ⚠️ `newzealand-whv-share` 档同样未激活，只作对照。
+# ⚠️ 本人明确（2026-12-01）：海外这几年「不是 FIRE，而是努力工作赚取回国 FIRE 资金」，
+#    会按签证规则去做；季节工、强制医保、合住都是积累期的既定安排，
+#    不与 FIRE 后的工作/医疗/居住判据相提并论。
 #
 # 规则依据：新西兰移民局 China Working Holiday Visa 与
 #   Working Holiday Extension Work Visa 官方页（2026-12-01 核实）。
@@ -563,13 +582,14 @@ nz_whv:
       eligible_tasks: "planting, maintaining, harvesting, or packing crops"
       not_eligible: "plant nurseries, food processing and manufacturing"
       once_only: true
-      note: "续到 15 个月的门槛比澳洲 3+6 个月低，但仍是体力季节工，与「低内耗坐岗」硬约束冲突"
+      note: "续到 15 个月的门槛比澳洲 3+6 个月低，是体力季节工；本人明确会按签证规则做，FIRE 后工作判据不适用"
     same_employer_limit_months: 6
     study_limit_months: 6
     funds_nzd: 4200 # 另需离境机票钱，不含在此数内
-    # ⚠️ 与「不参保」红线正面冲突：官方原文 full medical insurance for the length of your stay
+    # 官方原文 full medical insurance for the length of your stay；按签证规则购买，
+    # 不参保只适用于回国 FIRE 后，两者是不同阶段的不同口径
     medical_insurance_required: true
-    medical_insurance_note: "签证硬条件，含住院；不参保红线在新西兰不成立，必须重新决定"
+    medical_insurance_note: "签证硬条件，含住院；海外积累期按规则买，回国 FIRE 后不参保"
     # 官网只写 acceptable English language test result、成绩 2 年内有效，未列具体分数
     english: "须提供可接受的英语测试成绩，2 年内有效；具体考试与分数以申请时官网为准"
     education: "至少高中毕业（gao zhong xue li），含 3 年全日制，须 CSSD 认证并附英文翻译"
