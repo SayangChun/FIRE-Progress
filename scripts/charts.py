@@ -548,21 +548,13 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
     plot_h = height - pad_t - pad_b
     base = pad_t + plot_h
     split = 1 if has_origin else 0
-
-    # X 轴分两段，无记录期压到左侧三成宽度。
-    # 为什么压：472 天的假设段如果按真实比例，会吃掉八成图面，
-    # 把 68 天的实测数据挤成一根竖线——那张图就只剩一条直线，没有信息量。
-    # 断轴处画斜杠标记、图例写明「时间轴已压缩」，不藏着。
-    ghost_px = plot_w * 0.32 if has_origin else 0.0
-    real_px = plot_w - ghost_px
     first_real_ord = ords[split]
-    ghost_span = max(first_real_ord - x0, 1)
-    real_span = max(x1 - first_real_ord, 1)
 
+    # 横轴按真实时间长度画，不压缩无记录期——一天就是一像素，谁也别骗谁。
+    # 代价：472 天 vs 68 天，实测段只占一成多宽度，曲线缩成一条窄带。
+    # 这是真实比例该有的样子；要看细节请用「进度曲线」那张图。
     def x_at(o: int) -> float:
-        if has_origin and o <= first_real_ord:
-            return pad_l + ghost_px * (o - x0) / ghost_span
-        return pad_l + ghost_px + real_px * (o - first_real_ord) / real_span
+        return pad_l + plot_w * (o - x0) / (x1 - x0)
 
     def y_at(v: float) -> float:
         return pad_t + plot_h * (1 - (v - y_lo) / (y_hi - y_lo))
@@ -586,7 +578,6 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
     area = f"{line} L{real[-1][0]:.1f},{base:.1f} L{real[0][0]:.1f},{base:.1f} Z"
 
     # 图例：只在有起点锚时出现，用来区分「实测」与「无记录的假设段」。
-    # 「时间轴已压缩」必须写出来——否则读者会以为左段那 472 天真有那么短。
     legend = ""
     if has_origin:
         ghost_days = first_real_ord - x0
@@ -597,18 +588,7 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
             f'<line class="legend-ghost" x1="{pad_l + 132}" y1="14" x2="{pad_l + 152}" y2="14"/>'
             f'<text class="fg-muted" x="{pad_l + 158}" y="18" font-size="10">'
             f"无记录期 {ghost_days} 天 · 按 {money(origin_cny, cfg, decimals=0)} 起算"
-            f"（假设，非实测；时间轴已压缩）</text>"
-        )
-
-    # 断轴标记：分界处两个斜杠，提示左右两段比例不同。
-    axis_break = ""
-    if has_origin:
-        bx = pad_l + ghost_px
-        axis_break = (
-            f'<line class="axis-break" x1="{bx - 5:.1f}" y1="{base + 6:.1f}" '
-            f'x2="{bx + 1:.1f}" y2="{base - 6:.1f}"/>'
-            f'<line class="axis-break" x1="{bx + 3:.1f}" y1="{base + 6:.1f}" '
-            f'x2="{bx + 9:.1f}" y2="{base - 6:.1f}"/>'
+            f"（假设，非实测）</text>"
         )
 
     # 网格与纵轴刻度（左侧，与同页其他图对齐）。
@@ -630,9 +610,10 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
         guard += 1
 
     # 口径扩大 / 手动报数上调日：这些台阶不是赚来的，必须标出来。
-    # 实测段太窄时标签会糊成一团——宽度不够就只画虚线，日期交给 README 图注。
+    # 横轴按真实比例后实测段只有几十像素，标签会糊成一团——
+    # 宽度不够就只画虚线，日期交给 README 图注。
     marks: list[str] = []
-    show_labels = real_px > 240
+    show_labels = (x_at(x1) - x_at(first_real_ord)) > 240
     for idx, label in _asset_breaks(points):
         mx = pts[idx][0]
         marks.append(
@@ -647,13 +628,24 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
             f'font-size="9">{label}</text>'
         )
 
-    # X 轴：起点 / 数据开始日 / 终点。
-    # 有起点锚时中间那个刻度标「第一条实测记录」，比标日期中点有用得多——
-    # 它正好落在断轴上，一眼能看出数据是从哪里开始有的。
-    if has_origin:
-        label_points = [(x0, "start"), (first_real_ord, "middle"), (x1, "end")]
-    else:
+    # X 轴刻度：跨度超过 300 天时按等距时间标 4 个，
+    # 否则只标首尾——实测段太窄，挤三个日期会重叠。
+    # 中间刻度取整到月初，免得出现 2025-12-06 这种读起来别扭的日子。
+    span_days = x1 - x0
+    if span_days > 300:
+        label_points = []
+        for i in range(4):
+            o = x0 + round(span_days * i / 3)
+            if 0 < i < 3:
+                d = _date.fromordinal(o)
+                if d.day <= 10:
+                    o = _date(d.year, d.month, 1).toordinal()
+            anchor = "start" if i == 0 else ("end" if i == 3 else "middle")
+            label_points.append((o, anchor))
+    elif span_days > 120:
         label_points = [(x0, "start"), ((x0 + x1) // 2, "middle"), (x1, "end")]
+    else:
+        label_points = [(x0, "start"), (x1, "end")]
     xlabels = ""
     for o, anchor in label_points:
         if anchor == "middle" and (
@@ -711,7 +703,6 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
       .fg-end {{ fill: #1f2328; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }}
       .grid {{ stroke: #d8dee4; stroke-width: 1; stroke-dasharray: 3 4; }}
       .mark {{ stroke: #b9c0c8; stroke-width: 1; stroke-dasharray: 2 3; }}
-      .axis-break {{ stroke: #8b949e; stroke-width: 1.5; stroke-linecap: round; }}
       .line {{ fill: none; stroke: #2563eb; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }}
       .ghost {{ fill: none; stroke: #2563eb; stroke-width: 1.6; stroke-dasharray: 5 4; opacity: 0.5; }}
       .dot {{ fill: #2563eb; }}
@@ -737,7 +728,6 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
   {legend}
   {''.join(grid)}
   {''.join(marks)}
-  {axis_break}
   {ghost}
   <path d="{area}" fill="url(#acFill)"/>
   <path d="{line}" class="line"/>

@@ -129,9 +129,13 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
             out.append(
                 f"> ⚠️ **{origin_date} 到 {rows[0]['date']} 这段没有记账**，"
                 f"起点按 {money(origin_cny, cfg, decimals=0)} 起算是**假设不是实测**："
-                "画成虚线、不填面积，左段时间轴也压缩了（断轴标记就在 "
-                f"{rows[0]['date']} 那里），否则那 {gap_days} 天空白会把 "
-                f"{len(rows)} 天实测挤成一根竖线。直线不代表匀速增长，只是没有别的信息。"
+                "画成虚线、不填面积。直线不代表匀速增长，只是没有别的信息。"
+            )
+            out.append(">")
+            out.append(
+                f"> ⚠️ 横轴**按真实时间长度**画（一天就是一像素），"
+                f"那 {gap_days} 天占了大半宽度，{len(rows)} 天实测缩成右边一条窄带——"
+                "曲线形态看不清是正常的，细节请看上面的进度曲线。"
             )
             out.append(">")
         jumps = asset_breaks(history, cfg)
@@ -150,6 +154,14 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
         else:
             out.append(
                 "> ⚠️ 纵轴**不从 0 起**（按数据范围自适应），波动看起来会比实际剧烈；读刻度，别读斜率。"
+            )
+        site_url = str(cfg.display.get("site_url") or "").strip()
+        if site_url:
+            out.append(">")
+            out.append(
+                f"> 🔍 **想看每天的具体走势？** 这张图在 [网页版]({site_url}) 里可以"
+                "滚轮 / 双指缩放、拖拽平移、双击复位——README 里的 SVG 是静态图，"
+                "GitHub 会剥离脚本，缩放只能在网页上做。"
             )
         out.append("")
 

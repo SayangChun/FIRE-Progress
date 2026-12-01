@@ -119,4 +119,31 @@ masked_html = render(masked=True)
 assert "¥20,125.39" not in masked_html, "masked 模式仍在显示金额"
 assert "已隐藏" in masked_html
 
+# 6. 资产走势图可缩放：点位要内嵌成 JSON，起点锚也要带上。
+#    README 里的 SVG 是静态图，缩放只能靠这个页面，数据漏了图就空着。
+zoom_cfg = FakeCfg({
+    "fire": {"currency_symbol": "¥"},
+    "privacy": {"mode": "full"},
+    "sources": {"sp500": {"repo": "SayangChun/sp500-dca"}},
+    "display": {
+        "assets_curve_origin_date": "2025-06-09",
+        "assets_curve_origin_cny": 0,
+    },
+})
+zoom_hist = [
+    {"date": "2026-09-24", "total_cny": 13535.02},
+    {"date": "2026-09-25", "total_cny": 13745.0},
+]
+with tempfile.TemporaryDirectory() as tmp:
+    zoom_html = site.build_page(fake_data(), zoom_cfg, zoom_hist, Path(tmp))
+assert 'id="ac-svg"' in zoom_html, "页面缺可缩放图容器"
+assert 'id="ac-data"' in zoom_html, "页面没内嵌走势数据"
+assert '"t":0,"v":0.0' in zoom_html, "起点锚没进数据"
+assert '"t":472' in zoom_html, "2026-09-24 距起点应为 472 天"
+assert 'id="ac-bar"' in zoom_html, "缺缩放按钮栏"
+
+# 没有历史数据时不能崩，也不能留个空图框
+empty_html = render()
+assert 'id="ac-svg"' in empty_html, "空历史时容器仍应在（由 JS 自行隐藏）"
+
 print("静态页冒烟测试通过（资产遍历 / 进度条一致 / 隐私遮蔽 / 无 None）")

@@ -18,6 +18,7 @@
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -123,10 +124,29 @@ ORIGIN = cfgmod.Config(
 anchor_svg = charts.assets_curve_svg(HIST, ORIGIN)
 ok("起点日期出现在图上", "2025-06-09" in anchor_svg)
 ok("无记录期画成虚线", 'class="ghost"' in anchor_svg)
-ok("断轴标记存在", 'class="axis-break"' in anchor_svg)
 ok("图例写明「假设，非实测」", "假设，非实测" in anchor_svg)
-ok("图例写明时间轴已压缩", "时间轴已压缩" in anchor_svg)
 ok("图注写明起点是假设", "是假设不是实测" in anchor_svg)
+ok("不画断轴（横轴按真实长度，不压缩）", "axis-break" not in anchor_svg)
+
+# 横轴必须按真实天数比例：无记录期占的天数 / 全程天数。
+# 谁把无记录期压窄了，这条就红。
+from datetime import date as _date  # noqa: E402
+
+ghost_d = re.search(r'<path d="([^"]+)" class="ghost"', anchor_svg).group(1)
+ghost_xs = [float(v) for v in re.findall(r"[ML]([\d.]+),", ghost_d)]
+grid_line = re.search(
+    r'<line class="grid" x1="([\d.]+)" y1="[\d.]+" x2="([\d.]+)"', anchor_svg
+)
+x_left, x_right = float(grid_line.group(1)), float(grid_line.group(2))
+ratio = (ghost_xs[-1] - x_left) / (x_right - x_left)
+expect = (_date(2026, 1, 1) - _date(2025, 6, 9)).days / (
+    _date(2026, 1, 5) - _date(2025, 6, 9)
+).days
+ok(
+    "横轴按真实天数比例（不压缩无记录期）",
+    abs(ratio - expect) < 0.01,
+    f"{ratio:.3f} vs {expect:.3f}",
+)
 # 面积只能覆盖实测段：假设段也填色的话，整条线看起来就都像实测了。
 area = anchor_svg[anchor_svg.find('<path d="M') :]
 area = area[area.find('fill="url(#acFill)"') - 200 :][:200]

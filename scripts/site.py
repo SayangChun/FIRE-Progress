@@ -1,7 +1,11 @@
 """把最新数据渲染成一个可以直接看的静态页（GitHub Pages 用）。
 
 和 README 的关系：README 是给 GitHub 上的读者看的，这个页面是给手机浏览器看的。
-两者共用 data/latest.json，所以数字不会打架；图表直接复用 reports/ 下的三个 SVG。
+两者共用 data/latest.json，所以数字不会打架；图表复用 reports/ 下的 SVG。
+
+唯一的例外是**资产走势图**：README 里只能放静态 SVG（GitHub 会剥离脚本），
+所以这里用内嵌 JSON + 原生 JS 重画一份，支持缩放与拖拽——
+「看每天的走势」这件事只有网页版能做到。不引任何外部库，断网也能开。
 
 用法：
     python scripts/site.py                  # 输出到 site/
@@ -13,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+from datetime import date as _date
 from pathlib import Path
 
 from . import config as cfgmod
@@ -115,9 +120,9 @@ a:hover { text-decoration: underline; }
   overflow: hidden;
   margin: 18px 0 0;
 }
-.grid div { background: var(--bg); padding: 12px 14px; }
+.grid div { background: var(--bg); padding: 12px 14px; min-width: 0; }
 .grid dt { font-size: 0.76rem; color: var(--muted); margin: 0 0 2px; }
-.grid dd { margin: 0; font-size: 1.02rem; font-weight: 600; }
+.grid dd { margin: 0; font-size: 1.02rem; font-weight: 600; overflow-wrap: anywhere; }
 
 table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; }
@@ -168,11 +173,302 @@ footer {
   font-size: 0.8rem;
   color: var(--muted);
 }
+
+/* ---- 可缩放的资产走势图 ----
+   README 里的 SVG 是静态图，GitHub 会剥离脚本；只有这个页面能交互。
+   横向拖拽用 pan-y 放行：手指竖着划仍然滚页面，横着划才平移图表。 */
+.zoom {
+  margin: 12px 0 0;
+  touch-action: pan-y;
+}
+.zoom svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+}
+.zoom svg:active { cursor: grabbing; }
+.zoom-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.zoom-bar button {
+  font: inherit;
+  font-size: 0.85rem;
+  line-height: 1;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-soft);
+  color: var(--fg);
+  cursor: pointer;
+}
+.zoom-bar button:hover { border-color: var(--accent); }
+.zoom-bar .span-txt {
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  /* flex 子项默认 min-width:auto，长文本会把整行撑出屏幕 */
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ac-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+.ac-tick {
+  fill: var(--muted);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.ac-line {
+  fill: none;
+  stroke: #2563eb;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.ac-dot { fill: #2563eb; }
+.ac-end {
+  fill: var(--fg);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.ac-a, .ac-b { stop-color: #2563eb; }
+@media (prefers-color-scheme: dark) {
+  .ac-line { stroke: #60a5fa; }
+  .ac-dot { fill: #60a5fa; }
+  .ac-a, .ac-b { stop-color: #60a5fa; }
+}
 """
 
 
 def pct(value: float, decimals: int = 1) -> str:
     return f"{value:.{decimals}f}%"
+
+
+# 可缩放资产走势图的脚本。原生 JS，不引任何外部库——这页面要能在
+# 大陆网络下打开，CDN 多挂一次就多一个坏掉的理由。
+# 数据从 <script type="application/json"> 里读，t 是「距基准日的天数」，
+# 整数传输，避开浏览器时区解析的坑。
+CHART_JS = r"""
+(function () {
+  var dataEl = document.getElementById('ac-data');
+  var svg = document.getElementById('ac-svg');
+  if (!dataEl || !svg) return;
+
+  var pts;
+  try { pts = JSON.parse(dataEl.textContent || '[]'); } catch (e) { pts = []; }
+  if (!pts || pts.length < 2) {
+    var f = document.getElementById('ac-figure');
+    if (f) f.style.display = 'none';
+    return;
+  }
+
+  var baseEl = document.getElementById('ac-base');
+  var baseIso = '2020-01-01';
+  try { baseIso = JSON.parse(baseEl.textContent || '""') || baseIso; } catch (e) {}
+  var BASE = Date.parse(baseIso + 'T00:00:00Z');
+  if (!isFinite(BASE)) BASE = Date.parse('2020-01-01T00:00:00Z');
+
+  var NS = 'http://www.w3.org/2000/svg';
+  var W = 680, H = 320, PL = 62, PR = 74, PT = 66, PB = 34;
+  var PW = W - PL - PR, PH = H - PT - PB;
+  var t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  var view = { a: t0, b: t1 };
+
+  var plot = document.createElementNS(NS, 'g');
+  svg.appendChild(plot);
+
+  function el(name, attrs, text) {
+    var n = document.createElementNS(NS, name);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function fmtNum(v, dec) {
+    return v.toLocaleString('en-US', {
+      minimumFractionDigits: dec, maximumFractionDigits: dec
+    });
+  }
+  function money(v, dec) { return '¥' + fmtNum(v, dec || 0); }
+  function fmtDate(t) {
+    return new Date(BASE + t * 86400000).toISOString().slice(0, 10);
+  }
+  function niceStep(span) {
+    var rough = span / 4;
+    var mag = Math.pow(10, Math.floor(Math.log(rough) / Math.LN10));
+    var cands = [1, 2, 2.5, 5, 10];
+    for (var i = 0; i < cands.length; i++) {
+      var s = cands[i] * mag;
+      var n = Math.ceil(span / s);
+      if (n >= 3 && n <= 6) return s;
+    }
+    return 10 * mag;
+  }
+
+  function draw() {
+    var a = view.a, b = view.b;
+    var vis = [];
+    for (var i = 0; i < pts.length; i++) {
+      if (pts[i].t >= a - 0.5 && pts[i].t <= b + 0.5) vis.push(pts[i]);
+    }
+    if (vis.length < 2) vis = [pts[0], pts[pts.length - 1]];
+
+    var lo = Infinity, hi = -Infinity;
+    for (var j = 0; j < vis.length; j++) {
+      if (vis[j].v < lo) lo = vis[j].v;
+      if (vis[j].v > hi) hi = vis[j].v;
+    }
+    var span = Math.max(hi - lo, 1);
+    var loP = Math.max(lo - span * 0.14, 0);
+    var hiP = hi + span * 0.16;
+    var step = niceStep(hiP - loP);
+    var yLo = Math.floor(loP / step) * step;
+    var yHi = Math.ceil(hiP / step) * step;
+    if (yHi - yLo < step) yHi = yLo + step;
+    var dec = step < 1 ? 2 : 0;
+
+    function X(t) { return PL + PW * (t - a) / (b - a); }
+    function Y(v) { return PT + PH * (1 - (v - yLo) / (yHi - yLo)); }
+
+    while (plot.firstChild) plot.removeChild(plot.firstChild);
+
+    for (var v = yLo; v <= yHi + step * 1e-6; v += step) {
+      var y = Y(v);
+      plot.appendChild(el('line', { 'class': 'ac-grid', x1: PL, y1: y, x2: PL + PW, y2: y }));
+      plot.appendChild(el('text', {
+        'class': 'ac-tick', x: PL - 8, y: y + 3.5,
+        'text-anchor': 'end', 'font-size': 10
+      }, money(v, dec)));
+    }
+
+    var d = '';
+    for (var m = 0; m < vis.length; m++) {
+      d += (m ? 'L' : 'M') + X(vis[m].t).toFixed(1) + ',' + Y(vis[m].v).toFixed(1);
+    }
+    var bottom = PT + PH;
+    plot.appendChild(el('path', {
+      d: d + 'L' + X(vis[vis.length - 1].t).toFixed(1) + ',' + bottom +
+         'L' + X(vis[0].t).toFixed(1) + ',' + bottom + 'Z',
+      fill: 'url(#acFill)'
+    }));
+    plot.appendChild(el('path', { d: d, 'class': 'ac-line' }));
+
+    plot.appendChild(el('circle', {
+      cx: X(vis[0].t), cy: Y(vis[0].v), r: 2.6, 'class': 'ac-dot', opacity: 0.55
+    }));
+    var lx = X(vis[vis.length - 1].t), ly = Y(vis[vis.length - 1].v);
+    plot.appendChild(el('circle', { cx: lx, cy: ly, r: 3.6, 'class': 'ac-dot' }));
+    plot.appendChild(el('text', {
+      'class': 'ac-end', x: Math.min(lx + 9, W - 56), y: ly + 4,
+      'font-size': 11.5, 'font-weight': 600
+    }, money(vis[vis.length - 1].v, dec)));
+
+    var n = 4;
+    for (var q = 0; q < n; q++) {
+      var t = a + (b - a) * q / (n - 1);
+      plot.appendChild(el('text', {
+        'class': 'ac-tick', x: X(t), y: H - 12, 'font-size': 10,
+        'text-anchor': q === 0 ? 'start' : (q === n - 1 ? 'end' : 'middle')
+      }, fmtDate(t)));
+    }
+
+    var spanEl = document.getElementById('ac-span');
+    if (spanEl) {
+      spanEl.textContent = Math.round(b - a) + ' 天';
+      spanEl.title = fmtDate(a) + ' → ' + fmtDate(b);
+    }
+  }
+
+  function clamp() {
+    var minSpan = 3, span = view.b - view.a;
+    if (span < minSpan) {
+      var c = (view.a + view.b) / 2;
+      view.a = c - minSpan / 2;
+      view.b = c + minSpan / 2;
+      span = minSpan;
+    }
+    if (span >= t1 - t0) { view.a = t0; view.b = t1; return; }
+    if (view.a < t0) { view.b += t0 - view.a; view.a = t0; }
+    if (view.b > t1) { view.a -= view.b - t1; view.b = t1; }
+  }
+
+  function zoomAt(factor, clientX) {
+    var r = svg.getBoundingClientRect();
+    var px = ((clientX == null ? (r.left + r.width / 2) : clientX) - r.left) / r.width * W;
+    var frac = Math.min(Math.max((px - PL) / PW, 0), 1);
+    var anchor = view.a + (view.b - view.a) * frac;
+    view.a = anchor - (anchor - view.a) * factor;
+    view.b = anchor + (view.b - anchor) * factor;
+    clamp();
+    draw();
+  }
+
+  svg.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    zoomAt(e.deltaY > 0 ? 1.3 : 1 / 1.3, e.clientX);
+  }, { passive: false });
+
+  var pointers = {};
+  var lastDist = 0;
+
+  svg.addEventListener('pointerdown', function (e) {
+    pointers[e.pointerId] = e.clientX;
+    if (svg.setPointerCapture) svg.setPointerCapture(e.pointerId);
+  });
+
+  svg.addEventListener('pointermove', function (e) {
+    if (!(e.pointerId in pointers)) return;
+    var prev = pointers[e.pointerId];
+    pointers[e.pointerId] = e.clientX;
+    var ids = Object.keys(pointers);
+
+    if (ids.length >= 2) {
+      var xs = ids.map(function (id) { return pointers[id]; }).sort(function (p, q) { return p - q; });
+      var dist = xs[xs.length - 1] - xs[0];
+      if (lastDist > 0 && dist > 0) {
+        var mid = (xs[0] + xs[xs.length - 1]) / 2;
+        zoomAt(lastDist / dist, mid);
+      }
+      lastDist = dist;
+      return;
+    }
+
+    var r = svg.getBoundingClientRect();
+    var dx = (e.clientX - prev) / r.width * W;
+    var dt = -dx / PW * (view.b - view.a);
+    view.a += dt;
+    view.b += dt;
+    clamp();
+    draw();
+  });
+
+  function release(e) {
+    delete pointers[e.pointerId];
+    if (Object.keys(pointers).length < 2) lastDist = 0;
+  }
+  svg.addEventListener('pointerup', release);
+  svg.addEventListener('pointercancel', release);
+  svg.addEventListener('dblclick', function () {
+    view.a = t0; view.b = t1; draw();
+  });
+
+  var bar = document.getElementById('ac-bar');
+  if (bar) {
+    bar.addEventListener('click', function (e) {
+      var act = e.target && e.target.getAttribute('data-ac');
+      if (act === 'in') zoomAt(1 / 1.6, null);
+      else if (act === 'out') zoomAt(1.6, null);
+      else if (act === 'reset') { view.a = t0; view.b = t1; draw(); }
+    });
+  }
+
+  draw();
+})();
+"""
 
 
 def asset_rows(assets: dict, cfg) -> list[tuple[str, float, float]]:
@@ -357,6 +653,35 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
         else ""
     )
 
+    # ---- 可缩放走势图的数据
+    # 只传点位（天数 + 金额），渲染和缩放全在浏览器里做。
+    # masked 模式不传：金额都不给看，更不该塞进页面源码。
+    ac_base = ""
+    ac_pts: list[dict] = []
+    ac_rows = sorted(
+        (r for r in history if r.get("date") and r.get("total_cny") is not None),
+        key=lambda r: r["date"],
+    )
+    if ac_rows and not masked:
+        disp = cfg.get("display") or {}
+        od = str(disp.get("assets_curve_origin_date") or "").strip()
+        ov = disp.get("assets_curve_origin_cny")
+        if od and ov is not None and od < ac_rows[0]["date"]:
+            ac_base = od
+            base_ord = _date.fromisoformat(od).toordinal()
+            ac_pts.append({"t": 0, "v": round(float(ov), 2)})
+        else:
+            ac_base = ac_rows[0]["date"]
+            base_ord = _date.fromisoformat(ac_base).toordinal()
+        for r in ac_rows:
+            ac_pts.append(
+                {
+                    "t": _date.fromisoformat(r["date"]).toordinal() - base_ord,
+                    "v": round(float(r["total_cny"]), 2),
+                }
+            )
+    ac_json = json.dumps(ac_pts, ensure_ascii=False, separators=(",", ":"))
+
     # ---- 挂图（《要钱还是要生活》）：当前实际收支 + 投资收入
     wc = data.get("wall_chart") or {}
     wall_html = ""
@@ -437,7 +762,27 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
   {fig("curve.svg", "FIRE 进度曲线", "竖虚线是口径调整日，那天目标变了，所以曲线出现台阶。")}
 
   <h2>资产走势</h2>
-  {fig("assets.svg", "资产走势（账面值）", "账面值本身，不是收益率。左侧虚线是无记录期：按假设起算、时间轴已压缩。竖虚线是口径扩大或手动报数上调日。")}
+  <p class="muted">滚轮或双指缩放、拖拽平移、双击复位。纵轴随可见范围自适应——放大之后，每天的涨跌才看得清。</p>
+  <figure class="zoom" id="ac-figure">
+    <svg id="ac-svg" viewBox="0 0 680 320" role="img" aria-label="资产走势（可缩放）">
+      <defs>
+        <linearGradient id="acFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" class="ac-a" stop-opacity="0.26"/>
+          <stop offset="100%" class="ac-b" stop-opacity="0.02"/>
+        </linearGradient>
+      </defs>
+    </svg>
+    <div class="zoom-bar" id="ac-bar">
+      <button type="button" data-ac="out" aria-label="缩小">−</button>
+      <button type="button" data-ac="in" aria-label="放大">+</button>
+      <button type="button" data-ac="reset">复位</button>
+      <span class="span-txt" id="ac-span"></span>
+    </div>
+    <figcaption>账面值本身，不是收益率。左侧虚线是无记录期（按假设起算）。竖虚线是口径扩大或手动报数上调日。</figcaption>
+  </figure>
+  <noscript>{fig("assets.svg", "资产走势（账面值）", "账面值本身，不是收益率。")}</noscript>
+  <script id="ac-data" type="application/json">{ac_json}</script>
+  <script id="ac-base" type="application/json">"{ac_base}"</script>
 
   <h2>资产构成</h2>
   <table>
@@ -461,6 +806,7 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
       <a href="https://github.com/{cfg.sources.sp500.repo.rsplit('/', 1)[0]}/FIRE-Progress">GitHub 仓库</a>。</p>
   </footer>
 </main>
+<script>{CHART_JS}</script>
 </body>
 </html>
 """
