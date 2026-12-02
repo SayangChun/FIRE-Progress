@@ -244,12 +244,42 @@ footer {
   fill: var(--fg);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+/* 悬停提示：指着图上任意位置，显示横轴上最近那个点的日期与总资产。
+   气泡用 --bg-soft 填充 + --line 描边，两种主题下都读得清；
+   金额用 tabular 数字风格对齐，避免 ¥1 和 ¥7 宽度不同导致气泡抖动。 */
+.ac-hover-line {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.55;
+}
+.ac-hover-dot {
+  fill: var(--bg);
+  stroke: #2563eb;
+  stroke-width: 2;
+}
+.ac-tip-bg {
+  fill: var(--bg-soft);
+  stroke: var(--line);
+  stroke-width: 1;
+  /* 浅色主题下 --bg-soft 与页面底色只差一点，靠阴影把边界撑出来 */
+  filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.18));
+}
+.ac-tip-date, .ac-tip-kind, .ac-tip-val {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.ac-tip-date { fill: var(--muted); }
+.ac-tip-val { fill: var(--fg); }
+.ac-tip-kind { fill: var(--muted); }
 .ac-a, .ac-b { stop-color: #2563eb; }
 @media (prefers-color-scheme: dark) {
   .ac-line { stroke: #60a5fa; }
   .ac-ghost { stroke: #60a5fa; }
   .ac-anchor { stroke: #60a5fa; }
   .ac-dot { fill: #60a5fa; }
+  .ac-hover-dot { stroke: #60a5fa; }
+  .ac-tip-bg { filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6)); }
   .ac-a, .ac-b { stop-color: #60a5fa; }
 }
 """
@@ -291,6 +321,16 @@ CHART_JS = r"""
 
   var plot = document.createElementNS(NS, 'g');
   svg.appendChild(plot);
+
+  // 悬停提示单独一层，画在 plot 之上。
+  // 分成两层是因为拖拽平移每帧都会清空重画 plot，
+  // 提示框跟着一起重画会闪；而且 pointer-events:none 让这层不挡缩放拖拽。
+  var hoverG = document.createElementNS(NS, 'g');
+  hoverG.setAttribute('pointer-events', 'none');
+  svg.appendChild(hoverG);
+
+  var geom = null;    // draw() 算完坐标映射后写进来，drawHover() 读
+  var hoverX = null;  // 鼠标在 viewBox 坐标系下的 x；null = 不显示提示
 
   function el(name, attrs, text) {
     var n = document.createElementNS(NS, name);
@@ -424,7 +464,8 @@ CHART_JS = r"""
       plot.appendChild(el('circle', { cx: ax, cy: ay, r: 3.2, 'class': 'ac-anchor' }));
       var aly = ay + 16 < bottom - 2 ? ay + 16 : ay - 8;
       plot.appendChild(el('text', {
-        'class': 'ac-tick', x: ax, y: aly, 'text-anchor': 'middle', 'font-size': 9
+        'class': 'ac-tick ac-anchor-label', x: ax, y: aly, 'text-anchor': 'middle',
+        'font-size': 9, 'data-t': vis[an].t
       }, money(vis[an].v, dec)));
     }
 
@@ -452,6 +493,100 @@ CHART_JS = r"""
       spanEl.textContent = Math.round(b - a) + ' 天';
       spanEl.title = fmtDate(a) + ' → ' + fmtDate(b);
     }
+
+    // 缩放/平移后坐标映射变了，提示框要按新映射重画一遍，
+    // 否则它会停在旧位置上指着别的点。
+    geom = { a: a, b: b, yLo: yLo, yHi: yHi };
+    drawHover();
+  }
+
+  // 估算文本宽度：中文按 1 个字宽，ASCII 按 0.56。
+  // 只是给气泡定宽，不用精确——精确要 getBBox()，那得等布局，反而会抖。
+  function textW(s, fs) {
+    var w = 0;
+    for (var i = 0; i < s.length; i++) {
+      w += s.charCodeAt(i) > 0x2e80 ? fs : fs * 0.56;
+    }
+    return w;
+  }
+
+  // 悬停提示：吸附横轴上最近的可见点。
+  // 不按像素距离设阈值——放大后点很稀，设阈值会出现「指着线却什么都不显示」；
+  // 代价是鼠标停在虚线段的空白处也会吸附到远端那个点，
+  // 所以气泡里必须写出该点的性质（假设起点 / 孤立记录 / 逐日实测），
+  // 让人一眼看出「这是假设，不是那天的实测」。
+  function drawHover() {
+    while (hoverG.firstChild) hoverG.removeChild(hoverG.firstChild);
+
+    // 每次先把所有锚点的常驻金额标签恢复显示，再决定要不要藏当前这个——
+    // 不清空的话，鼠标移走后标签会一直消失。
+    var labels = plot.querySelectorAll('.ac-anchor-label');
+    for (var li = 0; li < labels.length; li++) labels[li].setAttribute('opacity', '1');
+
+    if (hoverX == null || !geom) return;
+
+    var a = geom.a, b = geom.b;
+    function X(t) { return PL + PW * (t - a) / (b - a); }
+    function Y(v) { return PT + PH * (1 - (v - geom.yLo) / (geom.yHi - geom.yLo)); }
+
+    var best = null, bestD = Infinity;
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i];
+      if (p.t < a || p.t > b) continue;
+      var d = Math.abs(X(p.t) - hoverX);
+      if (d < bestD) { bestD = d; best = p; }
+    }
+    if (!best) return;
+
+    var cx = X(best.t), cy = Y(best.v);
+    hoverG.appendChild(el('line', {
+      x1: cx, y1: PT, x2: cx, y2: PT + PH, 'class': 'ac-hover-line'
+    }));
+    hoverG.appendChild(el('circle', {
+      cx: cx, cy: cy, r: 4.6, 'class': 'ac-hover-dot'
+    }));
+
+    var kindTxt = best.k === 1 ? '假设起点（无记录）'
+                : best.k === 2 ? '孤立记录'
+                : '逐日实测';
+    var dTxt = fmtDate(best.t);
+    var vTxt = money(best.v, 2);
+
+    var padX = 9, padY = 7, lh = 15;
+    var bw = Math.max(textW(dTxt, 10), textW(vTxt, 12.5), textW(kindTxt, 9.5)) + padX * 2;
+    if (bw < 84) bw = 84;
+    var bh = lh * 3 + padY * 2 - 4;
+
+    // 默认放点的右上方：右边避开竖直参考线，上边避开锚点下方那个常驻金额标签。
+    var bx = cx + 13, by = cy - bh - 11;
+    if (bx + bw > W - 6) bx = cx - 13 - bw;
+    if (bx < 6) bx = 6;
+    if (by < 4) by = cy + 13;
+    if (by + bh > H - 18) by = H - 18 - bh;
+
+    // 悬停到锚点时把它那个常驻标签藏起来：气泡里是带分的精确值，
+    // 两个 ¥7,20x 挨在一起只会让人分不清哪个是哪个。
+    if (best.k === 2) {
+      for (var lb = 0; lb < labels.length; lb++) {
+        if (+labels[lb].getAttribute('data-t') === best.t) {
+          labels[lb].setAttribute('opacity', '0');
+        }
+      }
+    }
+
+    hoverG.appendChild(el('rect', {
+      x: bx, y: by, width: bw, height: bh, rx: 5, 'class': 'ac-tip-bg'
+    }));
+    hoverG.appendChild(el('text', {
+      'class': 'ac-tip-date', x: bx + padX, y: by + padY + 9, 'font-size': 10
+    }, dTxt));
+    hoverG.appendChild(el('text', {
+      'class': 'ac-tip-val', x: bx + padX, y: by + padY + 9 + lh,
+      'font-size': 12.5, 'font-weight': 600
+    }, vTxt));
+    hoverG.appendChild(el('text', {
+      'class': 'ac-tip-kind', x: bx + padX, y: by + padY + 9 + lh * 2, 'font-size': 9.5
+    }, kindTxt));
   }
 
   function clamp() {
@@ -487,12 +622,25 @@ CHART_JS = r"""
   var lastDist = 0;
 
   svg.addEventListener('pointerdown', function (e) {
+    // 一按下去就把提示收掉：拖拽时气泡跟着手指跑，看着像在「选点」而不是平移。
+    // 放在 setPointerCapture 之前——那一步在个别情况下会抛异常，
+    // 放后面的话提示就收不掉了。
+    hoverX = null;
+    drawHover();
     pointers[e.pointerId] = e.clientX;
-    if (svg.setPointerCapture) svg.setPointerCapture(e.pointerId);
+    if (svg.setPointerCapture) {
+      try { svg.setPointerCapture(e.pointerId); } catch (err) {}
+    }
   });
 
   svg.addEventListener('pointermove', function (e) {
-    if (!(e.pointerId in pointers)) return;
+    if (!(e.pointerId in pointers)) {
+      // 没按下 = 悬停，只更新提示层，不动 plot（不重绘整张图）
+      var hr = svg.getBoundingClientRect();
+      hoverX = (e.clientX - hr.left) / hr.width * W;
+      drawHover();
+      return;
+    }
     var prev = pointers[e.pointerId];
     pointers[e.pointerId] = e.clientX;
     var ids = Object.keys(pointers);
@@ -523,6 +671,11 @@ CHART_JS = r"""
   }
   svg.addEventListener('pointerup', release);
   svg.addEventListener('pointercancel', release);
+  svg.addEventListener('pointerleave', function () {
+    if (Object.keys(pointers).length) return;
+    hoverX = null;
+    drawHover();
+  });
   svg.addEventListener('dblclick', function () {
     view.a = t0; view.b = t1; draw();
   });

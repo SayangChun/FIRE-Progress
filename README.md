@@ -43,7 +43,7 @@
 >
 > ⚠️ 纵轴**从 0 起**（资产不会是负数），所以整体走势比上一张平；纵向细节看上面的进度曲线。
 >
-> 🔍 **想看每天的具体走势？** 这张图在 [网页版](https://sayangchun.github.io/FIRE-Progress/) 里可以滚轮 / 双指缩放、拖拽平移、双击复位——README 里的 SVG 是静态图，GitHub 会剥离脚本，缩放只能在网页上做。
+> 🔍 **想看每天的具体走势？** 这张图在 [网页版](https://sayangchun.github.io/FIRE-Progress/) 里可以滚轮 / 双指缩放、拖拽平移、双击复位，**鼠标停在图上就显示那一点的日期与总资产**——README 里的 SVG 是静态图，GitHub 会剥离脚本，这些只能在网页上做。
 
 ![三级门槛进度](reports/progress.svg)
 

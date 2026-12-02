@@ -164,4 +164,15 @@ assert '"t":284' in anchor_html, "2026-03-20 距起点应为 284 天"
 assert '"v":0.0,"k":1' in anchor_html, "起点锚应标成 k=1"
 assert '"k":0' in anchor_html, "逐日记录应标成 k=0"
 
-print("静态页冒烟测试通过（资产遍历 / 进度条一致 / 隐私遮蔽 / 无 None）")
+# 8. 悬停提示：鼠标停在图上要能读出那一点的总资产。
+#    只做在网页版——README 里的 SVG 会被 GitHub 剥掉脚本，做不到。
+for token in (
+    "ac-hover-line", "ac-hover-dot", "ac-tip-bg", "ac-tip-val",
+    "drawHover", "pointerleave", "ac-anchor-label",
+):
+    assert token in zoom_html, f"悬停提示缺 {token}"
+for kind in ("假设起点", "孤立记录", "逐日实测"):
+    assert kind in zoom_html, f"提示框缺点位性质：{kind}"
+assert "money(best.v, 2)" in zoom_html, "悬停金额应精确到分（账面值有小数）"
+
+print("静态页冒烟测试通过（资产遍历 / 进度条一致 / 隐私遮蔽 / 无 None / 悬停提示）")

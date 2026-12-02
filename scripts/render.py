@@ -177,8 +177,8 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
             out.append(">")
             out.append(
                 f"> 🔍 **想看每天的具体走势？** 这张图在 [网页版]({site_url}) 里可以"
-                "滚轮 / 双指缩放、拖拽平移、双击复位——README 里的 SVG 是静态图，"
-                "GitHub 会剥离脚本，缩放只能在网页上做。"
+                "滚轮 / 双指缩放、拖拽平移、双击复位，**鼠标停在图上就显示那一点的日期与总资产**"
+                "——README 里的 SVG 是静态图，GitHub 会剥离脚本，这些只能在网页上做。"
             )
         out.append("")
 
