@@ -761,6 +761,13 @@ display:
   #    把 date 设为空字符串即可关闭，图就从第一条实测记录开始画。
   assets_curve_origin_date: "2025-06-09"
   assets_curve_origin_cny: 0
+  # 孤立的历史快照：确有其事，但不在 data/history.json 里（那天没有逐日记录）。
+  # 图上画成空心圆 + 金额，与相邻点之间用虚线——两端都是真值，
+  # 中间那几个月没有逐日数据，不能当连续曲线读。
+  # ⚠️ 和起点锚一样，只影响这张图，不参与任何计算。
+  assets_curve_anchors:
+    - date: "2026-03-20"
+      cny: 7206.83
   # 网页版地址。资产走势图只有网页版能缩放（README 里的 SVG 是静态图，
   # GitHub 会剥离脚本），图注里要链接过去。
   site_url: "https://sayangchun.github.io/FIRE-Progress/"

@@ -232,6 +232,14 @@ footer {
   stroke-linecap: round;
 }
 .ac-dot { fill: #2563eb; }
+.ac-ghost {
+  fill: none;
+  stroke: #2563eb;
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+  opacity: 0.5;
+}
+.ac-anchor { fill: none; stroke: #2563eb; stroke-width: 2; }
 .ac-end {
   fill: var(--fg);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -239,6 +247,8 @@ footer {
 .ac-a, .ac-b { stop-color: #2563eb; }
 @media (prefers-color-scheme: dark) {
   .ac-line { stroke: #60a5fa; }
+  .ac-ghost { stroke: #60a5fa; }
+  .ac-anchor { stroke: #60a5fa; }
   .ac-dot { fill: #60a5fa; }
   .ac-a, .ac-b { stop-color: #60a5fa; }
 }
@@ -311,11 +321,13 @@ CHART_JS = r"""
 
   function draw() {
     var a = view.a, b = view.b;
-    var vis = [];
-    for (var i = 0; i < pts.length; i++) {
-      if (pts[i].t >= a - 0.5 && pts[i].t <= b + 0.5) vis.push(pts[i]);
-    }
-    if (vis.length < 2) vis = [pts[0], pts[pts.length - 1]];
+    // 取覆盖窗口的最小点集，两端各多带一个外侧点——
+    // 只留窗口内的点的话，放大到只剩一两个点时线就画不出来了
+    var loI = 0, hiI = pts.length - 1;
+    for (var i0 = 0; i0 < pts.length; i0++) if (pts[i0].t <= a) loI = i0;
+    for (var i1 = pts.length - 1; i1 >= 0; i1--) if (pts[i1].t >= b) hiI = i1;
+    if (hiI <= loI) hiI = Math.min(loI + 1, pts.length - 1);
+    var vis = pts.slice(loI, hiI + 1);
 
     var lo = Infinity, hi = -Infinity;
     for (var j = 0; j < vis.length; j++) {
@@ -336,6 +348,30 @@ CHART_JS = r"""
 
     while (plot.firstChild) plot.removeChild(plot.firstChild);
 
+    // 图例：有虚线/孤立记录时才出现，说明符号含义
+    var hasGhost = false, hasAnchor = false, realCount = 0;
+    for (var g = 0; g < pts.length; g++) {
+      if (pts[g].k !== 0) hasGhost = true;
+      if (pts[g].k === 2) hasAnchor = true;
+      if (pts[g].k === 0) realCount++;
+    }
+    if (hasGhost) {
+      plot.appendChild(el('line', { x1: PL, y1: 14, x2: PL + 20, y2: 14, 'class': 'ac-line' }));
+      plot.appendChild(el('text', {
+        'class': 'ac-tick', x: PL + 26, y: 18, 'font-size': 10
+      }, '实测记录 ' + realCount + ' 天'));
+      plot.appendChild(el('line', { x1: PL + 128, y1: 14, x2: PL + 148, y2: 14, 'class': 'ac-ghost' }));
+      plot.appendChild(el('text', {
+        'class': 'ac-tick', x: PL + 154, y: 18, 'font-size': 10
+      }, '无逐日数据'));
+      if (hasAnchor) {
+        plot.appendChild(el('circle', { cx: PL + 232, cy: 14, r: 3, 'class': 'ac-anchor' }));
+        plot.appendChild(el('text', {
+          'class': 'ac-tick', x: PL + 240, y: 18, 'font-size': 10
+        }, '孤立记录'));
+      }
+    }
+
     for (var v = yLo; v <= yHi + step * 1e-6; v += step) {
       var y = Y(v);
       plot.appendChild(el('line', { 'class': 'ac-grid', x1: PL, y1: y, x2: PL + PW, y2: y }));
@@ -345,17 +381,52 @@ CHART_JS = r"""
       }, money(v, dec)));
     }
 
-    var d = '';
-    for (var m = 0; m < vis.length; m++) {
-      d += (m ? 'L' : 'M') + X(vis[m].t).toFixed(1) + ',' + Y(vis[m].v).toFixed(1);
-    }
+    // 分段：相邻两点都是逐日实测才实线 + 填面积，否则虚线。
+    // 虚线的含义是「两点之间没有逐日数据」，不是「这几天没涨」。
     var bottom = PT + PH;
-    plot.appendChild(el('path', {
-      d: d + 'L' + X(vis[vis.length - 1].t).toFixed(1) + ',' + bottom +
-         'L' + X(vis[0].t).toFixed(1) + ',' + bottom + 'Z',
-      fill: 'url(#acFill)'
-    }));
-    plot.appendChild(el('path', { d: d, 'class': 'ac-line' }));
+    var segs = [], si = 0, sn = vis.length;
+    while (si < sn - 1) {
+      var solid = vis[si].k === 0 && vis[si + 1].k === 0;
+      var sj = si;
+      while (sj < sn - 1) {
+        var s2 = vis[sj].k === 0 && vis[sj + 1].k === 0;
+        if (s2 !== solid) break;
+        sj++;
+      }
+      var sd = '';
+      for (var sk = si; sk <= sj; sk++) {
+        sd += (sk === si ? 'M' : 'L') + X(vis[sk].t).toFixed(1) + ',' + Y(vis[sk].v).toFixed(1);
+      }
+      segs.push({ d: sd, solid: solid, i: si, j: sj });
+      si = sj;
+    }
+
+    for (var pa = 0; pa < segs.length; pa++) {
+      if (!segs[pa].solid) continue;
+      plot.appendChild(el('path', {
+        d: segs[pa].d +
+           'L' + X(vis[segs[pa].j].t).toFixed(1) + ',' + bottom +
+           'L' + X(vis[segs[pa].i].t).toFixed(1) + ',' + bottom + 'Z',
+        fill: 'url(#acFill)'
+      }));
+    }
+    for (var pl = 0; pl < segs.length; pl++) {
+      plot.appendChild(el('path', {
+        d: segs[pl].d,
+        'class': segs[pl].solid ? 'ac-line' : 'ac-ghost'
+      }));
+    }
+
+    // 孤立记录：空心圆 + 金额
+    for (var an = 0; an < vis.length; an++) {
+      if (vis[an].k !== 2) continue;
+      var ax = X(vis[an].t), ay = Y(vis[an].v);
+      plot.appendChild(el('circle', { cx: ax, cy: ay, r: 3.2, 'class': 'ac-anchor' }));
+      var aly = ay + 16 < bottom - 2 ? ay + 16 : ay - 8;
+      plot.appendChild(el('text', {
+        'class': 'ac-tick', x: ax, y: aly, 'text-anchor': 'middle', 'font-size': 9
+      }, money(vis[an].v, dec)));
+    }
 
     plot.appendChild(el('circle', {
       cx: X(vis[0].t), cy: Y(vis[0].v), r: 2.6, 'class': 'ac-dot', opacity: 0.55
@@ -666,20 +737,48 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
         disp = cfg.get("display") or {}
         od = str(disp.get("assets_curve_origin_date") or "").strip()
         ov = disp.get("assets_curve_origin_cny")
-        if od and ov is not None and od < ac_rows[0]["date"]:
-            ac_base = od
-            base_ord = _date.fromisoformat(od).toordinal()
-            ac_pts.append({"t": 0, "v": round(float(ov), 2)})
-        else:
-            ac_base = ac_rows[0]["date"]
-            base_ord = _date.fromisoformat(ac_base).toordinal()
+        real_dates = {r["date"] for r in ac_rows}
+        anchors = [
+            a
+            for a in (disp.get("assets_curve_anchors") or [])
+            if isinstance(a, dict)
+            and a.get("date")
+            and a.get("cny") is not None
+            and a["date"] not in real_dates
+        ]
+        # 基准日取所有候选点里最早的一天，t 一律是「距基准日的天数」
+        candidates = [r["date"] for r in ac_rows] + [a["date"] for a in anchors]
+        if od and ov is not None:
+            candidates.append(od)
+        ac_base = min(candidates)
+        base_ord = _date.fromisoformat(ac_base).toordinal()
+
+        # k：0 = 逐日实测，1 = 起点假设，2 = 孤立记录
+        if od and ov is not None:
+            ac_pts.append(
+                {
+                    "t": _date.fromisoformat(od).toordinal() - base_ord,
+                    "v": round(float(ov), 2),
+                    "k": 1,
+                }
+            )
+        for a in anchors:
+            ac_pts.append(
+                {
+                    "t": _date.fromisoformat(a["date"]).toordinal() - base_ord,
+                    "v": round(float(a["cny"]), 2),
+                    "k": 2,
+                }
+            )
         for r in ac_rows:
             ac_pts.append(
                 {
                     "t": _date.fromisoformat(r["date"]).toordinal() - base_ord,
                     "v": round(float(r["total_cny"]), 2),
+                    "k": 0,
                 }
             )
+        ac_pts.sort(key=lambda p: p["t"])
     ac_json = json.dumps(ac_pts, ensure_ascii=False, separators=(",", ":"))
 
     # ---- 挂图（《要钱还是要生活》）：当前实际收支 + 投资收入
@@ -778,7 +877,7 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
       <button type="button" data-ac="reset">复位</button>
       <span class="span-txt" id="ac-span"></span>
     </div>
-    <figcaption>账面值本身，不是收益率。左侧虚线是无记录期（按假设起算）。竖虚线是口径扩大或手动报数上调日。</figcaption>
+    <figcaption>账面值本身，不是收益率。虚线表示没有逐日数据，空心圆是孤立记录。竖虚线是口径扩大或手动报数上调日。</figcaption>
   </figure>
   <noscript>{fig("assets.svg", "资产走势（账面值）", "账面值本身，不是收益率。")}</noscript>
   <script id="ac-data" type="application/json">{ac_json}</script>

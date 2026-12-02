@@ -146,4 +146,22 @@ assert 'id="ac-bar"' in zoom_html, "缺缩放按钮栏"
 empty_html = render()
 assert 'id="ac-svg"' in empty_html, "空历史时容器仍应在（由 JS 自行隐藏）"
 
+# 7. 孤立记录（有记录但没逐日数据）也要进内嵌数据，标成 k=2
+zoom_cfg_anchor = FakeCfg({
+    "fire": {"currency_symbol": "¥"},
+    "privacy": {"mode": "full"},
+    "sources": {"sp500": {"repo": "SayangChun/sp500-dca"}},
+    "display": {
+        "assets_curve_origin_date": "2025-06-09",
+        "assets_curve_origin_cny": 0,
+        "assets_curve_anchors": [{"date": "2026-03-20", "cny": 7206.83}],
+    },
+})
+with tempfile.TemporaryDirectory() as tmp:
+    anchor_html = site.build_page(fake_data(), zoom_cfg_anchor, zoom_hist, Path(tmp))
+assert '"v":7206.83,"k":2' in anchor_html, "孤立记录没进数据"
+assert '"t":284' in anchor_html, "2026-03-20 距起点应为 284 天"
+assert '"v":0.0,"k":1' in anchor_html, "起点锚应标成 k=1"
+assert '"k":0' in anchor_html, "逐日记录应标成 k=0"
+
 print("静态页冒烟测试通过（资产遍历 / 进度条一致 / 隐私遮蔽 / 无 None）")

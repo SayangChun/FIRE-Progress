@@ -118,13 +118,16 @@ ORIGIN = cfgmod.Config(
             **cfg.display,
             "assets_curve_origin_date": "2025-06-09",
             "assets_curve_origin_cny": 0,
+            # 必须清空：cfg 来自真实 config.yaml，那里现在带着 2026-03-20 的孤立记录，
+            # 不清空会把测试数据的时间跨度拉到 284 天，比例断言全乱
+            "assets_curve_anchors": [],
         },
     }
 )
 anchor_svg = charts.assets_curve_svg(HIST, ORIGIN)
 ok("起点日期出现在图上", "2025-06-09" in anchor_svg)
 ok("无记录期画成虚线", 'class="ghost"' in anchor_svg)
-ok("图例写明「假设，非实测」", "假设，非实测" in anchor_svg)
+ok("图例写明「无逐日数据」", "无逐日数据" in anchor_svg)
 ok("图注写明起点是假设", "是假设不是实测" in anchor_svg)
 ok("不画断轴（横轴按真实长度，不压缩）", "axis-break" not in anchor_svg)
 
@@ -157,11 +160,64 @@ ok(
 )
 
 no_origin = cfgmod.Config(
-    {**cfg, "display": {**cfg.display, "assets_curve_origin_date": ""}}
+    {
+        **cfg,
+        "display": {
+            **cfg.display,
+            "assets_curve_origin_date": "",
+            "assets_curve_anchors": [],
+        },
+    }
 )
 plain = charts.assets_curve_svg(HIST, no_origin)
 ok("关掉起点锚后不再画虚线", 'class="ghost"' not in plain)
 ok("关掉起点锚后不再有图例", "无记录期" not in plain)
+
+# 孤立记录：确有其事，但前后没有逐日数据。
+# 它必须画成空心圆、金额露出来，并且把开头那段空白劈成两截虚线——
+# 如果被当成普通实测点连成实线，就等于伪造了中间的每日数据。
+ANCHORED = cfgmod.Config(
+    {
+        **cfg,
+        "display": {
+            **cfg.display,
+            "assets_curve_origin_date": "2025-06-09",
+            "assets_curve_origin_cny": 0,
+            "assets_curve_anchors": [{"date": "2025-09-01", "cny": 3000}],
+        },
+    }
+)
+anchored_svg = charts.assets_curve_svg(HIST, ANCHORED)
+ok("孤立记录画成空心圆", 'class="dot-anchor"' in anchored_svg)
+ok("孤立记录金额出现", "¥3,000" in anchored_svg)
+ok("图例含「孤立记录 1 个」", "孤立记录 1 个" in anchored_svg)
+ok("图注写明孤立记录", "孤立记录：2025-09-01" in anchored_svg)
+ok(
+    "非实测段合并成一条虚线（不是两段断开）",
+    anchored_svg.count('class="ghost"') == 1,
+    str(anchored_svg.count('class="ghost"')),
+)
+ghost_d2 = re.search(r'<path d="([^"]+)" class="ghost"', anchored_svg).group(1)
+ok(
+    "虚线确实经过锚点（3 个顶点）",
+    ghost_d2.count("L") == 2,
+    ghost_d2[:80],
+)
+
+DUP = cfgmod.Config(
+    {
+        **cfg,
+        "display": {
+            **cfg.display,
+            "assets_curve_origin_date": "",
+            "assets_curve_anchors": [{"date": "2026-01-02", "cny": 9999}],
+        },
+    }
+)
+ok(
+    "与逐日记录同一天的锚点被忽略",
+    "¥9,999" not in charts.assets_curve_svg(HIST, DUP),
+)
 
 ok("空历史不崩", "<svg" in charts.assets_curve_svg([], cfg))
 ok("单点历史不崩", "<svg" in charts.assets_curve_svg(HIST[:1], cfg))

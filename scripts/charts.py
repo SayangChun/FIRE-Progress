@@ -401,8 +401,10 @@ def _asset_breaks(raw: list[dict]) -> list[tuple[int, str]]:
     out: list[tuple[int, str]] = []
     for i in range(1, len(raw)):
         prev, cur = raw[i - 1], raw[i]
-        # 起点锚是假设出来的点，跨过它的跳变不能当口径变化
-        if prev.get("_synthetic") or cur.get("_synthetic"):
+        # 只有「逐日实测 → 逐日实测」的相邻对才可能是口径变化；
+        # 跨过起点锚或孤立记录的跳变是数据缺口，不是口径变化。
+        # 缺 kind 的裸数据按实测算（测试与老调用方都这么传）。
+        if prev.get("kind", "real") != "real" or cur.get("kind", "real") != "real":
             continue
         try:
             delta = float(cur["total_cny"]) - float(prev["total_cny"])
@@ -449,12 +451,21 @@ def asset_breaks(history: list[dict], cfg) -> list[tuple[str, str]]:
 
     origin_date = str(cfg.display.get("assets_curve_origin_date") or "").strip()
     origin_cny = cfg.display.get("assets_curve_origin_cny")
+    real_dates = {r["date"] for r in raw}
     points: list[dict] = []
     if origin_date and origin_cny is not None and origin_date < raw[0]["date"]:
         points.append(
-            {"date": origin_date, "total_cny": float(origin_cny), "_synthetic": True}
+            {"date": origin_date, "total_cny": float(origin_cny), "kind": "assume"}
         )
-    points.extend({**r, "_synthetic": False} for r in raw)
+    for a in cfg.display.get("assets_curve_anchors") or []:
+        if not isinstance(a, dict):
+            continue
+        ad = str(a.get("date") or "").strip()
+        av = a.get("cny")
+        if ad and av is not None and ad not in real_dates:
+            points.append({"date": ad, "total_cny": float(av), "kind": "anchor"})
+    points.extend({**r, "kind": "real"} for r in raw)
+    points.sort(key=lambda p: p["date"])
     return [(points[i]["date"], label) for i, label in _asset_breaks(points)]
 
 
@@ -507,16 +518,31 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
         and origin_date < raw[0]["date"]
     )
 
+    # 点序列有三种性质，画法不同：
+    #   assume —— 起点锚（0 元），本人假设，不是记录
+    #   anchor —— 孤立记录：确有其事，但前后没有逐日数据
+    #   real   —— data/history.json 的逐日快照
+    anchors_raw = cfg.display.get("assets_curve_anchors") or []
+    real_dates = {r["date"] for r in raw}
+    anchors: list[dict] = []
+    for a in anchors_raw:
+        if not isinstance(a, dict):
+            continue
+        ad = str(a.get("date") or "").strip()
+        av = a.get("cny")
+        # 与逐日记录同一天的不收——那条已经在 history 里了，重复会打乱顺序
+        if ad and av is not None and ad not in real_dates:
+            anchors.append({"date": ad, "cny": float(av)})
+
     points: list[dict] = []
     if has_origin:
         points.append(
-            {
-                "date": origin_date,
-                "total_cny": float(origin_cny),
-                "_synthetic": True,
-            }
+            {"date": origin_date, "total_cny": float(origin_cny), "kind": "assume"}
         )
-    points.extend({**r, "_synthetic": False} for r in raw)
+    for a in anchors:
+        points.append({"date": a["date"], "total_cny": a["cny"], "kind": "anchor"})
+    points.extend({**r, "kind": "real"} for r in raw)
+    points.sort(key=lambda p: p["date"])
 
     ords = [_date.fromisoformat(p["date"]).toordinal() for p in points]
     vals = [float(p["total_cny"]) for p in points]
@@ -547,8 +573,8 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
     plot_w = width - pad_l - pad_r
     plot_h = height - pad_t - pad_b
     base = pad_t + plot_h
-    split = 1 if has_origin else 0
-    first_real_ord = ords[split]
+    first_real = next((i for i, p in enumerate(points) if p["kind"] == "real"), 0)
+    first_real_ord = ords[first_real]
 
     # 横轴按真实时间长度画，不压缩无记录期——一天就是一像素，谁也别骗谁。
     # 代价：472 天 vs 68 天，实测段只占一成多宽度，曲线缩成一条窄带。
@@ -561,35 +587,65 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
 
     pts = [(x_at(o), y_at(v)) for o, v in zip(ords, vals)]
 
-    # 无记录期：只有一条虚线，不填面积。
-    # 面积只覆盖实测段，是为了让「哪里开始有数据」一眼可辨——
-    # 如果把假设段也填上色，整条曲线看起来就都像实测了。
-    ghost = ""
-    if has_origin:
-        ghost = (
-            f'<path d="M{pts[0][0]:.1f},{pts[0][1]:.1f} '
-            f'L{pts[1][0]:.1f},{pts[1][1]:.1f}" class="ghost"/>'
+    # 逐段画：相邻两点都是逐日实测才用实线 + 面积，否则虚线。
+    # 虚线的含义是「这两点之间没有逐日数据」，不是「这几天没涨」——
+    # 面积也只填在实线段，让「哪里是连续的记录」一眼可辨。
+    segs: list[str] = []
+    areas: list[str] = []
+    i = 0
+    n = len(points)
+    while i < n - 1:
+        solid = points[i]["kind"] == "real" and points[i + 1]["kind"] == "real"
+        j = i
+        while j < n - 1:
+            s = points[j]["kind"] == "real" and points[j + 1]["kind"] == "real"
+            if s != solid:
+                break
+            j += 1
+        d = " ".join(
+            f"{'M' if k == i else 'L'}{pts[k][0]:.1f},{pts[k][1]:.1f}"
+            for k in range(i, j + 1)
+        )
+        segs.append(f'<path d="{d}" class="{"line" if solid else "ghost"}"/>')
+        if solid:
+            areas.append(
+                f'<path d="{d} L{pts[j][0]:.1f},{base:.1f} '
+                f'L{pts[i][0]:.1f},{base:.1f} Z" fill="url(#acFill)"/>'
+            )
+        i = j
+
+    # 孤立记录：实心点 + 金额。它和前后点之间都是虚线，
+    # 但点本身是真实值，不能混进虚线里当成假设。
+    anchor_dots = ""
+    for idx, p in enumerate(points):
+        if p["kind"] != "anchor":
+            continue
+        ax, ay = pts[idx]
+        ly = ay + 16 if ay + 16 < base - 2 else ay - 8
+        anchor_dots += (
+            f'<circle cx="{ax:.1f}" cy="{ay:.1f}" r="3.2" class="dot-anchor"/>'
+            f'<text class="fg-muted" x="{ax:.1f}" y="{ly:.1f}" text-anchor="middle" '
+            f'font-size="9">{money(p["total_cny"], cfg, decimals=0)}</text>'
         )
 
-    real = pts[split:]
-    line = " ".join(
-        f"{'M' if i == 0 else 'L'}{x:.1f},{y:.1f}" for i, (x, y) in enumerate(real)
-    )
-    area = f"{line} L{real[-1][0]:.1f},{base:.1f} L{real[0][0]:.1f},{base:.1f} Z"
-
-    # 图例：只在有起点锚时出现，用来区分「实测」与「无记录的假设段」。
+    # 图例：有虚线就出现，说明「虚线 = 没有逐日数据」；
+    # 有孤立记录再加一项，免得读者把实心点当成普通实测点。
     legend = ""
-    if has_origin:
-        ghost_days = first_real_ord - x0
+    if has_origin or anchors:
         legend = (
             f'<line class="legend-real" x1="{pad_l}" y1="14" x2="{pad_l + 20}" y2="14"/>'
             f'<text class="fg-muted" x="{pad_l + 26}" y="18" font-size="10">'
             f"实测记录 {len(raw)} 天</text>"
-            f'<line class="legend-ghost" x1="{pad_l + 132}" y1="14" x2="{pad_l + 152}" y2="14"/>'
-            f'<text class="fg-muted" x="{pad_l + 158}" y="18" font-size="10">'
-            f"无记录期 {ghost_days} 天 · 按 {money(origin_cny, cfg, decimals=0)} 起算"
-            f"（假设，非实测）</text>"
+            f'<line class="legend-ghost" x1="{pad_l + 128}" y1="14" x2="{pad_l + 148}" y2="14"/>'
+            f'<text class="fg-muted" x="{pad_l + 154}" y="18" font-size="10">'
+            f"无逐日数据</text>"
         )
+        if anchors:
+            legend += (
+                f'<circle cx="{pad_l + 232}" cy="14" r="3" class="dot-anchor"/>'
+                f'<text class="fg-muted" x="{pad_l + 240}" y="18" font-size="10">'
+                f"孤立记录 {len(anchors)} 个</text>"
+            )
 
     # 网格与纵轴刻度（左侧，与同页其他图对齐）。
     # masked 模式下不写刻度数字——形状可以露，金额不行。
@@ -678,7 +734,15 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
             f"共 {len(raw)} 个实测点。"
         )
     axis_note = "纵轴从 0 起。" if y_lo <= 0 else "纵轴不从 0 起，按数据范围自适应。"
-    desc = f"{head}上升同时来自入金、口径扩大与行情，不是收益率。{break_desc}{axis_note}"
+    anchor_txt = ""
+    if anchors:
+        anchor_txt = "孤立记录：" + "、".join(
+            f"{a['date']} {money(a['cny'], cfg, decimals=0)}" for a in anchors
+        ) + "，与相邻点之间用虚线连接（中间没有逐日数据）。"
+    desc = (
+        f"{head}上升同时来自入金、口径扩大与行情，不是收益率。"
+        f"{anchor_txt}{break_desc}{axis_note}"
+    )
 
     if has_origin:
         start_dots = (
@@ -706,6 +770,7 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
       .line {{ fill: none; stroke: #2563eb; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }}
       .ghost {{ fill: none; stroke: #2563eb; stroke-width: 1.6; stroke-dasharray: 5 4; opacity: 0.5; }}
       .dot {{ fill: #2563eb; }}
+      .dot-anchor {{ fill: none; stroke: #2563eb; stroke-width: 2; }}
       .dot-ghost {{ fill: none; stroke: #2563eb; stroke-width: 1.6; opacity: 0.7; }}
       .legend-real {{ stroke: #2563eb; stroke-width: 2; }}
       .legend-ghost {{ stroke: #2563eb; stroke-width: 1.6; stroke-dasharray: 5 4; opacity: 0.5; }}
@@ -718,6 +783,7 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
         .line {{ stroke: #60a5fa; }}
         .ghost {{ stroke: #60a5fa; }}
         .dot {{ fill: #60a5fa; }}
+        .dot-anchor {{ stroke: #60a5fa; }}
         .dot-ghost {{ stroke: #60a5fa; }}
         .legend-real {{ stroke: #60a5fa; }}
         .legend-ghost {{ stroke: #60a5fa; }}
@@ -728,9 +794,9 @@ def assets_curve_svg(history: list[dict], cfg) -> str:
   {legend}
   {''.join(grid)}
   {''.join(marks)}
-  {ghost}
-  <path d="{area}" fill="url(#acFill)"/>
-  <path d="{line}" class="line"/>
+  {''.join(areas)}
+  {''.join(segs)}
+  {anchor_dots}
   {start_dots}
   <circle cx="{ex:.1f}" cy="{ey:.1f}" r="3.6" class="dot"/>
   <text class="fg-end" x="{ex + 9:.1f}" y="{ey + 4:.1f}" font-size="11.5" font-weight="600">{money(vals[-1], cfg, decimals=0)}</text>

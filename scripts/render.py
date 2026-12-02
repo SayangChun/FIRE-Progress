@@ -105,12 +105,18 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
         origin_date = str(cfg.display.get("assets_curve_origin_date") or "").strip()
         origin_cny = cfg.display.get("assets_curve_origin_cny")
         has_origin = bool(origin_date) and origin_cny is not None
+        anchors = [
+            a
+            for a in (cfg.display.get("assets_curve_anchors") or [])
+            if isinstance(a, dict) and a.get("date") and a.get("cny") is not None
+        ]
         if len(rows) >= 2:
             last_txt = money(rows[-1]["total_cny"], cfg, decimals=0)
+            mid_txt = f"，中间 {anchors[0]['date']} 有一笔孤立记录" if anchors else ""
             if has_origin:
                 out.append(
                     f"> 上面那张画的是「资产 ÷ 门槛」，这张画的是**账面值本身**。"
-                    f"起点 {origin_date}（无记录），实测从 "
+                    f"起点 {origin_date}（无记录）{mid_txt}，逐日实测从 "
                     f"{money(rows[0]['total_cny'], cfg, decimals=0)}（{rows[0]['date']}）"
                     f"到 {last_txt}（{rows[-1]['date']}）。"
                 )
@@ -127,7 +133,7 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
                 - _date.fromisoformat(origin_date)
             ).days
             out.append(
-                f"> ⚠️ **{origin_date} 到 {rows[0]['date']} 这段没有记账**，"
+                f"> ⚠️ **{origin_date} 到 {rows[0]['date']} 之间没有逐日记账**，"
                 f"起点按 {money(origin_cny, cfg, decimals=0)} 起算是**假设不是实测**："
                 "画成虚线、不填面积。直线不代表匀速增长，只是没有别的信息。"
             )
@@ -136,6 +142,17 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
                 f"> ⚠️ 横轴**按真实时间长度**画（一天就是一像素），"
                 f"那 {gap_days} 天占了大半宽度，{len(rows)} 天实测缩成右边一条窄带——"
                 "曲线形态看不清是正常的，细节请看上面的进度曲线。"
+            )
+            out.append(">")
+        if anchors:
+            parts = "、".join(
+                f"{a['date']} {money(a['cny'], cfg, decimals=0)}" for a in anchors
+            )
+            out.append(
+                f"> 📌 **中间有孤立记录**：{parts}。"
+                "这些日子确实记过一笔，但前后没有逐日数据，所以图上是个**空心圆**——"
+                "它在开头那段虚线中间钉了一个真实的转折点。"
+                "比纯假设接近事实，但仍然不是连续曲线。"
             )
             out.append(">")
         jumps = asset_breaks(history, cfg)
