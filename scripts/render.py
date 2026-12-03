@@ -283,8 +283,12 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
     ndx_share = ndx100.get("value_cny", 0.0) / total * 100 if assets["total_cny"] else 0.0
     stable = assets.get("stablecoin") or {}
     cash = assets.get("cash_cny") or {}
+    emergency = assets.get("emergency_reserve") or {}
     stable_share = (stable.get("value_cny") or 0.0) / total * 100 if assets["total_cny"] else 0.0
     cash_share = (cash.get("value_cny") or 0.0) / total * 100 if assets["total_cny"] else 0.0
+    emergency_share = (
+        (emergency.get("value_cny") or 0.0) / total * 100 if assets["total_cny"] else 0.0
+    )
     out.append(f"| 标普500基金 | {money(sp500['value_cny'], cfg)} | {sp_share:.1f}% |")
     if ndx100.get("value_cny"):
         out.append(f"| 纳指100基金 | {money(ndx100['value_cny'], cfg)} | {ndx_share:.1f}% |")
@@ -292,12 +296,17 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
         out.append(f"| 稳定币（USDT + USDC） | {money(stable['value_cny'], cfg)} | {stable_share:.1f}% |")
     if cash.get("value_cny"):
         out.append(f"| 人民币活钱（余额宝） | {money(cash['value_cny'], cfg)} | {cash_share:.1f}% |")
+    if emergency.get("value_cny"):
+        out.append(
+            f"| 应急储备（支付宝小荷包） | {money(emergency['value_cny'], cfg)} "
+            f"| {emergency_share:.1f}% |"
+        )
     out.append(f"| **合计** | **{money(assets['total_cny'], cfg)}** | 100.0% |")
     out.append("")
     out.append(
-        "> 计入分子的是上面这几项：权益基金、稳定币与人民币活钱。"
+        "> 计入分子的是上面这几项：权益基金、稳定币、人民币活钱与应急储备。"
         "稳定币按实时 USD/CNY 折算，"
-        "所以汇率波动会真实改变完成度；两项现金的明细见下方折叠块。"
+        "所以汇率波动会真实改变完成度；三项手动资产的明细见下方折叠块。"
     )
     out.append("")
 

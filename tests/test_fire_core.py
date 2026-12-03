@@ -2,8 +2,8 @@
 
 钉住几条容易被改坏、且改坏了看板上完全看不出来的口径：
 
-  1. **分子只由四项资产构成**：标普500基金 + 纳指100基金 + 稳定币 + 人民币活钱。
-     如果哪天有人又加回一项资产，这条会立刻失败，提醒他重新确认口径，
+  1. **分子只由五项资产构成**：标普500基金 + 纳指100基金 + 稳定币 + 人民币活钱
+     + 应急储备。如果哪天有人又加回一项资产，这条会立刻失败，提醒他重新确认口径，
      而不是让看板悄悄改变含义。
   2. **资产变化绝不影响 FIRE 目标**（分母）。目标是「组合需覆盖 × 12 ÷ 提取率」
      （组合需覆盖 = 月开销 − 兼职净收入，见 fire.labor_income），
@@ -14,6 +14,7 @@
 """
 
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -215,7 +216,7 @@ ok(
     str(base["assets"]["total_cny"]),
 )
 
-sc, cash = firemod.manual_assets(cfg, PRICE_MANUAL)
+sc, cash, em = firemod.manual_assets(cfg, PRICE_MANUAL)
 ok("稳定币明细由配置生成", isinstance(sc, dict) and bool(sc.get("holdings")), str(sc))
 # 余额由本人不定期手动报数，别把某个具体金额钉死在测试里（每报一次数就要改测试）。
 # 断言「取的是配置里的数」才是这段的本意。
@@ -264,6 +265,60 @@ ok("累计本金是当前持有类别之和",
    abs(with_manual["cost_basis"]["total_cny"]
        - (600.0 + 4177.22 + sc["value_cny"] + cash["value_cny"])) < 0.01,
    str(with_manual["cost_basis"]["total_cny"]))
+
+print()
+print("应急储备：从活钱里拎出单列，按每日固定收益自动推算")
+_em_spec = cfg.get("emergency_reserve") or {}
+_em_snap = date.fromisoformat(str(_em_spec.get("snapshot_date")))
+_em_base = float(_em_spec.get("balance_cny") or 0.0)
+_em_daily = float(_em_spec.get("daily_yield_cny") or 0.0)
+ok("应急储备由配置生成", isinstance(em, dict) and em.get("label"), str(em))
+ok("明确标记为计入分子", isinstance(em, dict) and em.get("included_in_assets") is True)
+
+_, _, em0 = firemod.manual_assets(cfg, PRICE_MANUAL, today=_em_snap)
+ok("快照当天 == 配置余额（累计 0 天）",
+   em0["accrued_days"] == 0 and abs(em0["value_cny"] - _em_base) < 0.01,
+   str(em0))
+
+_, _, em30 = firemod.manual_assets(
+    cfg, PRICE_MANUAL, today=_em_snap + timedelta(days=30)
+)
+ok("30 天后 == 余额 + 30 × 日收益",
+   abs(em30["value_cny"] - (_em_base + _em_daily * 30)) < 0.01,
+   f'{em30["value_cny"]} vs {_em_base + _em_daily * 30:.2f}')
+ok("累计额与天数对得上",
+   em30["accrued_days"] == 30 and abs(em30["accrued_cny"] - _em_daily * 30) < 0.01)
+
+_, _, em_past = firemod.manual_assets(
+    cfg, PRICE_MANUAL, today=_em_snap - timedelta(days=5)
+)
+ok("快照写在未来时不反向扣钱（按 0 天算）",
+   em_past["value_cny"] == _em_base and em_past["accrued_days"] == 0,
+   str(em_past["value_cny"]))
+
+with_em = firemod.compute(
+    cfg, price=PRICE_MANUAL, sp500=SP500, ndx100=NDX,
+    stablecoin=sc, cash_cny=cash, emergency_reserve=em0, history=[],
+)
+ok("应急储备计入分子",
+   abs(with_em["assets"]["total_cny"] - (expect_total + _em_base)) < 0.01,
+   f'{with_em["assets"]["total_cny"]} vs {expect_total + _em_base:.2f}')
+ok("加应急储备不改变 FIRE 目标（钉死的不变量）",
+   abs(with_em["fire"]["target_cny"] - TARGET) < 0.01)
+ok("应急储备不参与被动收入加权（仍是四项投资资产）",
+   len(with_em["passive_income"]["assets"]) == 4,
+   str([r["key"] for r in with_em["passive_income"]["assets"]]))
+ok("应急储备不进外推权重",
+   "emergency_reserve" not in with_em["projection"]["weights"])
+ok("累计本金含应急储备",
+   abs(with_em["cost_basis"]["total_cny"]
+       - (600.0 + 4177.22 + sc["value_cny"] + cash["value_cny"] + _em_base)) < 0.01,
+   str(with_em["cost_basis"]["total_cny"]))
+ok("资产占比五项合计为 1",
+   abs(sum(with_em["allocation"][k] for k in (
+       "sp500_pct", "ndx100_pct", "stablecoin_pct", "cash_pct", "emergency_pct"
+   )) - 1.0) < 1e-3,
+   str(with_em["allocation"]))
 
 print()
 if failures:

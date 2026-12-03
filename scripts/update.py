@@ -134,11 +134,15 @@ def upsert_snapshot(history: list[dict], data: dict) -> list[dict]:
         "as_of": data["as_of"],
         "total_cny": data["assets"]["total_cny"],
         "progress_pct": data["assets"]["progress_pct"],
-        # 稳定币 / 人民币活钱（2026-11-13 新增）：都计入分子，逐日留档。
-        # 稳定币按当日汇率折算，所以留档里能看出汇率带来的变动；
-        # 旧记录没有这两个字段，读的时候要容忍缺失。
+        # 稳定币 / 人民币活钱 / 应急储备（2026-11-13 前两项、2026-12-03 第三项）：
+        # 都计入分子，逐日留档。稳定币按当日汇率折算，所以留档里能看出汇率带来的变动；
+        # 应急储备逐日增长 ¥0.2，留档后能对上它的累计值。
+        # 旧记录没有这些字段，读的时候要容忍缺失。
         "stablecoin_cny": (data["assets"].get("stablecoin") or {}).get("value_cny"),
         "cash_cny": (data["assets"].get("cash_cny") or {}).get("value_cny"),
+        "emergency_reserve_cny": (data["assets"].get("emergency_reserve") or {}).get(
+            "value_cny"
+        ),
         "sp500_cny": data["assets"]["sp500"]["value_cny"],
         # 纳指100（2026-10-27 加入）：逐日留档，否则事后无法拆出它的贡献。
         # 旧记录没有这个字段，读的时候要容忍缺失（用 .get）。
@@ -272,7 +276,13 @@ def is_material(
     cur_sc = ((data["assets"].get("stablecoin") or {}).get("total_units"))
     prev_cash = ((previous.get("assets") or {}).get("cash_cny") or {}).get("value_cny")
     cur_cash = ((data["assets"].get("cash_cny") or {}).get("value_cny"))
-    for old, new, label in ((prev_sc, cur_sc, "稳定币数量"), (prev_cash, cur_cash, "活钱余额")):
+    prev_em = ((previous.get("assets") or {}).get("emergency_reserve") or {}).get("value_cny")
+    cur_em = ((data["assets"].get("emergency_reserve") or {}).get("value_cny"))
+    for old, new, label in (
+        (prev_sc, cur_sc, "稳定币数量"),
+        (prev_cash, cur_cash, "活钱余额"),
+        (prev_em, cur_em, "应急储备余额"),
+    ):
         if (old is None) != (new is None) or (
             old is not None and new is not None and abs(float(old) - float(new)) > 0.01
         ):
@@ -319,8 +329,8 @@ def main() -> int:
 
     sp500, ndx100, fallback_notes = apply_last_good(sp500, ndx100, previous)
 
-    # 手动报数的两项资产：零网络请求，按当日汇率折算后计入分子。
-    stablecoin, cash_cny = firemod.manual_assets(cfg, price)
+    # 手动报数的三项资产：零网络请求，按当日汇率折算后计入分子。
+    stablecoin, cash_cny, emergency_reserve = firemod.manual_assets(cfg, price)
 
     print("→ 计算 FIRE 进度…")
     data = firemod.compute(
@@ -330,10 +340,22 @@ def main() -> int:
         ndx100=ndx100,
         stablecoin=stablecoin,
         cash_cny=cash_cny,
+        emergency_reserve=emergency_reserve,
         history=history,
     )
 
     extra_warnings: list[str] = []
+
+    # 应急储备按「快照 + 每日固定收益」自动推算，久了会与真实余额脱节
+    # （比如早把钱取出来了、或者小荷包收益调了）。超过阈值就告警——
+    # 宁可吵一次，也不要看板替他凭空生息。
+    _em = data["assets"].get("emergency_reserve") or {}
+    _stale = _em.get("stale_warn_days")
+    if _stale and int(_em.get("accrued_days") or 0) > int(_stale):
+        extra_warnings.append(
+            f"应急储备已 {_em['accrued_days']} 天未重报（阈值 {_stale} 天）："
+            "请核对小荷包实际余额并更新 config.yaml 的 emergency_reserve"
+        )
 
     # 兜底说明排在前面，并去重（同一告警可能从来源和兜底两处各来一次）
     seen: set[str] = set()
@@ -382,6 +404,13 @@ def main() -> int:
     cash = assets.get("cash_cny")
     if cash:
         print(f"  人民币活钱 = ¥{cash['value_cny']:,.2f}")
+    em = assets.get("emergency_reserve")
+    if em:
+        print(
+            f"  应急储备 = ¥{em['value_cny']:,.2f}"
+            f"（快照 ¥{em['base_cny']:,.2f} + ¥{em['daily_yield_cny']:g}/天 × "
+            f"{em['accrued_days']} 天）"
+        )
     print(f"  合计 = ¥{assets['total_cny']:,.2f}　完成度 = {assets['progress_pct']:.4f}%")
 
     material, reason = is_material(previous, data, cfg, history)

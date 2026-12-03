@@ -166,22 +166,25 @@ def _life_plan_block(data: dict, cfg) -> str:
 
 
 def _stablecoin_block(data: dict, cfg) -> str:
-    """手动维护资产明细：稳定币（USD 计价）+ 人民币活钱，都计入分子。
+    """手动维护资产明细：稳定币（USD 计价）+ 人民币活钱 + 应急储备，都计入分子。
 
     边界必须跟着数字一起出现：
       1. 稳定币以美元计价，按实时汇率折人民币——汇率波动会真实改变完成度；
       2. 活动年化不是长期保证收益，基准与区间下沿都写在 config 的 expected_return 段；
-      3. 两项都由本人手动报数，不是实时余额。
+      3. 三项都由本人手动报数，不是实时余额；应急储备按每日固定收益自动推算。
     """
     assets = data.get("assets") or {}
     sc = assets.get("stablecoin")
     cash = assets.get("cash_cny")
-    if not sc and not cash:
+    emergency = assets.get("emergency_reserve")
+    if not sc and not cash and not emergency:
         return ""
 
     out: list[str] = []
     out.append("<details>")
-    out.append("<summary>手动维护资产明细 · 稳定币与人民币活钱（均计入分子）</summary>")
+    out.append(
+        "<summary>手动维护资产明细 · 稳定币、活钱与应急储备（均计入分子）</summary>"
+    )
     out.append("")
     if sc:
         out.append("| 币种 | 数量 | 折人民币 |")
@@ -209,6 +212,20 @@ def _stablecoin_block(data: dict, cfg) -> str:
             f"（快照 {cash.get('snapshot_date') or '—'}，手动报数）。"
         )
         out.append("")
+    if emergency:
+        out.append(
+            f"应急储备（支付宝小荷包）：**{money(emergency['value_cny'], cfg)}**"
+            f"＝快照 {money(emergency['base_cny'], cfg)}（{emergency.get('snapshot_date') or '—'}）"
+            f"＋ ¥{emergency['daily_yield_cny']:g}/天 × {emergency['accrued_days']} 天"
+            f"（已累计 {money(emergency['accrued_cny'], cfg)}）。"
+        )
+        out.append("")
+        out.append(
+            "> 应急储备是垫付用的底钱，正常情况下不动；它原本混在人民币活钱里，"
+            "2026-12-03 起单列。余额按每日 ¥0.2 自动推算，所以不用每天改；"
+            "取出或小荷包收益变动时须改 config 的快照。"
+        )
+        out.append("")
     er_cfg = cfg.get("expected_return") or {}
     sc_base = float(er_cfg.get("stablecoin") or 0.0) * 100
     sc_low = float(er_cfg.get("stablecoin_low") or 0.0) * 100
@@ -224,10 +241,11 @@ def _stablecoin_block(data: dict, cfg) -> str:
     )
     out.append(">")
     out.append(
-        "> 两笔钱都**计入分子**：已进上面的资产构成表、三个门槛、完成度、"
-        "被动收入加权与达成年限外推。它们可随时变现，用于在标普500 显著回撤时"
-        "场内加仓或场外申购额度放开时大额申购；真买入标普500 时只是分子内部换形式，"
-        "进度不会因此跳升。"
+        "> 三笔钱都**计入分子**：已进上面的资产构成表、三个门槛、完成度与达成年限外推。"
+        "稳定币与活钱还参与「每小时被动收入」的加权年化；应急储备不参与——"
+        "它是垫付金，不按投资收益率假设去推算收益，只按每天 ¥0.2 的实际利息增长。"
+        "它们可随时变现，用于在标普500 显著回撤时场内加仓或场外申购额度放开时大额申购；"
+        "真买入标普500 时只是分子内部换形式，进度不会因此跳升。"
     )
     out.append(">")
     out.append(

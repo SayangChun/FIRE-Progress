@@ -254,7 +254,8 @@
     "sp500_pct": 0.045,
     "ndx100_pct": 0.1421,
     "stablecoin_pct": 0.4755,
-    "cash_pct": 0.3373,
+    "cash_pct": 0.1999,
+    "emergency_pct": 0.1374,
     "equity_pct": 0.1872,
     "sp500_target_range": [
       0.25,
@@ -356,9 +357,21 @@
       "included_in_assets": true
     },
     "cash_cny": {
-      "value_cny": 9819.0,
-      "snapshot_date": "2026-11-30",
-      "note": "余额宝活钱；日常花销与标普500 定投（¥20/天）从这里扣，余额有小幅变化，由本人不定期更新。",
+      "value_cny": 5818.6,
+      "snapshot_date": "2026-12-03",
+      "note": "余额宝活钱；日常花销与标普500 定投（¥20/天）从这里扣，余额有小幅变化，由本人不定期更新。已剔除支付宝小荷包（见应急储备）。",
+      "included_in_assets": true
+    },
+    "emergency_reserve": {
+      "label": "应急储备（支付宝小荷包）",
+      "value_cny": 4000.4,
+      "base_cny": 4000.4,
+      "daily_yield_cny": 0.2,
+      "accrued_cny": 0.0,
+      "accrued_days": 0,
+      "snapshot_date": "2026-12-03",
+      "stale_warn_days": 90,
+      "note": "应急垫付金，正常情况下不动。余额按每日 ¥0.2 自动推算，取出或收益变动时须改快照。",
       "included_in_assets": true
     }
   },
@@ -366,7 +379,8 @@
     "sp500_cny": 1359.32,
     "ndx100_cny": 4177.22,
     "stablecoin_cny": 13841.84,
-    "cash_cny": 9819.0,
+    "cash_cny": 5818.6,
+    "emergency_reserve_cny": 4000.4,
     "total_cny": 29197.38,
     "profit_cny": -88.82
   },
@@ -377,27 +391,27 @@
   },
   "passive_income": {
     "hours_per_year": 8760,
-    "total_value_cny": 29108.56,
-    "weighted_rate": 0.047889074554014366,
-    "annual_cny": 1393.98,
-    "monthly_cny": 116.17,
-    "daily_cny": 3.819123287671233,
-    "hourly_cny": 0.15913013698630138,
-    "rate_low": 0.01849828366638542,
-    "rate_high": 0.055190246442970735,
-    "hourly_low_cny": 0.06146785388127854,
-    "hourly_high_cny": 0.18339139269406393,
+    "total_value_cny": 25108.16,
+    "weighted_rate": 0.05392581535245913,
+    "annual_cny": 1353.98,
+    "monthly_cny": 112.83,
+    "daily_cny": 3.7095342465753425,
+    "hourly_cny": 0.15456392694063928,
+    "rate_low": 0.019852287065240944,
+    "rate_high": 0.06159362533933192,
+    "hourly_low_cny": 0.056901187214611876,
+    "hourly_high_cny": 0.17654139269406394,
     "monthly_expense": 1371.0,
-    "coverage": 0.08473012399708242,
+    "coverage": 0.08229880865548261,
     "withdrawal_rate": 0.043,
-    "monthly_at_withdrawal_cny": 104.31,
-    "hourly_at_withdrawal_cny": 0.1428844840182648,
+    "monthly_at_withdrawal_cny": 89.97,
+    "hourly_at_withdrawal_cny": 0.12324781735159814,
     "assets": [
       {
         "key": "sp500",
         "label": "标普500基金",
         "value_cny": 1311.24,
-        "weight": 0.04504654301002867,
+        "weight": 0.05222365955928273,
         "rate": 0.06,
         "annual_cny": 78.67,
         "hourly_cny": 0.008981095890410958,
@@ -408,7 +422,7 @@
         "key": "ndx100",
         "label": "纳指100基金",
         "value_cny": 4136.48,
-        "weight": 0.14210527762280237,
+        "weight": 0.1647464409976677,
         "rate": 0.06,
         "annual_cny": 248.19,
         "hourly_cny": 0.028332054794520542,
@@ -419,7 +433,7 @@
         "key": "stablecoin",
         "label": "稳定币",
         "value_cny": 13841.84,
-        "weight": 0.47552472537288004,
+        "weight": 0.5512885054101935,
         "rate": 0.07,
         "annual_cny": 968.93,
         "hourly_cny": 0.11060831050228312,
@@ -429,11 +443,11 @@
       {
         "key": "cash_cny",
         "label": "人民币活钱",
-        "value_cny": 9819.0,
-        "weight": 0.337323453994289,
+        "value_cny": 5818.6,
+        "weight": 0.2317413940328563,
         "rate": 0.01,
-        "annual_cny": 98.19,
-        "hourly_cny": 0.011208904109589041,
+        "annual_cny": 58.19,
+        "hourly_cny": 0.0066422374429223755,
         "rate_low": 0.01,
         "rate_high": 0.015
       }
@@ -443,11 +457,11 @@
     "monthly_income_cny": 2200.0,
     "monthly_expense_cny": 240.0,
     "monthly_surplus_cny": 1960.0,
-    "investment_monthly_cny": 116.17,
-    "expected_rate": 0.047889074554014366,
-    "crossover_capital_cny": 60138.98,
+    "investment_monthly_cny": 112.83,
+    "expected_rate": 0.05392581535245913,
+    "crossover_capital_cny": 53406.7,
     "current_capital_cny": 29108.56,
-    "crossover_pct": 48.402152777777786,
+    "crossover_pct": 54.50357054638811,
     "note": null
   },
   "projection": {
@@ -456,33 +470,33 @@
     "usd_cny": 6.6676,
     "daily_cny": 20.0,
     "monthly_cny": 600.0,
-    "assets_cny": 29108.56,
+    "assets_cny": 25108.16,
     "weights": {
-      "sp500": 0.045,
-      "ndx100": 0.1421,
-      "stablecoin": 0.4755,
-      "cash_cny": 0.3373
+      "sp500": 0.0522,
+      "ndx100": 0.1647,
+      "stablecoin": 0.5513,
+      "cash_cny": 0.2317
     },
-    "weighted_rate": 0.0479,
+    "weighted_rate": 0.0539,
     "scenarios": {
       "low": {
-        "rate": 0.0185,
-        "days": 6050,
-        "eta": "2043-06-26"
+        "rate": 0.0199,
+        "days": 6016,
+        "eta": "2043-05-24"
       },
       "base": {
-        "rate": 0.0479,
-        "days": 4670,
-        "eta": "2039-09-15"
+        "rate": 0.0539,
+        "days": 4550,
+        "eta": "2039-05-19"
       },
       "high": {
-        "rate": 0.0552,
-        "days": 4430,
-        "eta": "2039-01-18"
+        "rate": 0.0616,
+        "days": 4325,
+        "eta": "2038-10-06"
       }
     },
-    "days_to_target": 4670,
-    "eta": "2039-09-15",
+    "days_to_target": 4550,
+    "eta": "2039-05-19",
     "reason": null
   },
   "departure": {
@@ -583,33 +597,33 @@
       "usd_cny": 6.6676,
       "daily_cny": 64.99,
       "monthly_cny": 1949.59,
-      "assets_cny": 29108.56,
+      "assets_cny": 25108.16,
       "weights": {
-        "sp500": 0.045,
-        "ndx100": 0.1421,
-        "stablecoin": 0.4755,
-        "cash_cny": 0.3373
+        "sp500": 0.0522,
+        "ndx100": 0.1647,
+        "stablecoin": 0.5513,
+        "cash_cny": 0.2317
       },
-      "weighted_rate": 0.0479,
+      "weighted_rate": 0.0539,
       "scenarios": {
         "low": {
-          "rate": 0.0185,
-          "days": 2161,
-          "eta": "2032-11-01"
+          "rate": 0.0199,
+          "days": 2156,
+          "eta": "2032-10-28"
         },
         "base": {
-          "rate": 0.0479,
-          "days": 1944,
-          "eta": "2032-03-29"
+          "rate": 0.0539,
+          "days": 1920,
+          "eta": "2032-03-06"
         },
         "high": {
-          "rate": 0.0552,
-          "days": 1898,
-          "eta": "2032-02-12"
+          "rate": 0.0616,
+          "days": 1875,
+          "eta": "2032-01-21"
         }
       },
-      "days_to_target": 1944,
-      "eta": "2032-03-29",
+      "days_to_target": 1920,
+      "eta": "2032-03-06",
       "reason": null
     }
   },

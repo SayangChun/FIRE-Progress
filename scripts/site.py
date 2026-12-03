@@ -29,6 +29,7 @@ ASSET_LABELS = {
     "ndx100": "纳指100基金",
     "stablecoin": "稳定币",
     "cash_cny": "人民币活钱",
+    "emergency_reserve": "应急储备（小荷包）",
 }
 
 CSS = """
@@ -771,11 +772,12 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
         f"<td class='num'>100.0%</td></tr>"
     )
 
-    # ---- 手动维护资产明细（稳定币 / 活钱）
+    # ---- 手动维护资产明细（稳定币 / 活钱 / 应急储备）
     sc = assets.get("stablecoin") or {}
     cash = assets.get("cash_cny") or {}
+    emergency = assets.get("emergency_reserve") or {}
     cash_html = ""
-    if sc or cash:
+    if sc or cash or emergency:
         detail = []
         if sc:
             for h in sc.get("holdings", []):
@@ -787,6 +789,12 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
             detail.append(
                 f"<tr><td>人民币活钱（余额宝）</td><td class='num'>—</td>"
                 f"<td class='num'>{money(cash['value_cny'], cfg)}</td></tr>"
+            )
+        if emergency.get("value_cny") is not None:
+            detail.append(
+                f"<tr><td>应急储备（支付宝小荷包）</td>"
+                f"<td class='num'>¥{emergency.get('daily_yield_cny', 0):g}/天</td>"
+                f"<td class='num'>{money(emergency['value_cny'], cfg)}</td></tr>"
             )
         er_cfg = cfg.get("expected_return") or {}
         sc_base = float(er_cfg.get("stablecoin") or 0.0) * 100
@@ -805,7 +813,10 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
         <tr><th>项目</th><th class="num">数量</th><th class="num">折人民币</th></tr>
         {''.join(detail)}
       </table>
-      <p class="note">{rate_note}人民币活钱按 {cash_base:g}% 保守取值。两项都计入分子，由本人手动报数。</p>
+      <p class="note">{rate_note}人民币活钱按 {cash_base:g}% 保守取值。
+      应急储备按每天 ¥{emergency.get('daily_yield_cny', 0):g} 自动推算余额（快照
+      {emergency.get('snapshot_date') or '—'}，已累计 {emergency.get('accrued_days', 0)} 天），
+      不参与加权年化。三项都计入分子，由本人手动报数。</p>
     """
 
     # ---- 投入与盈亏
