@@ -770,5 +770,20 @@
     "full_fire_cny": 382604.65,
     "departure_cny": 54113.0,
     "fx_usd_cny": 6.677358
+  },
+  {
+    "date": "2026-12-04",
+    "as_of": "2026-12-04T04:53:24+08:00",
+    "total_cny": 29218.41,
+    "progress_pct": 16.1573,
+    "stablecoin_cny": 13857.07,
+    "cash_cny": 5818.6,
+    "emergency_reserve_cny": 4000.6,
+    "sp500_cny": 1360.43,
+    "ndx100_cny": 4181.71,
+    "target_cny": 180837.21,
+    "full_fire_cny": 382604.65,
+    "departure_cny": 54113.0,
+    "fx_usd_cny": 6.674984
   }
 ]
