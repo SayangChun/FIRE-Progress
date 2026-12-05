@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="description" content="FIRE 进度看板：只统计长期不动用的资产，跟着行情自动更新。">
+<title>FIRE 进度 · 16.19%</title>
+<style>
+:root {
+  --bg: #ffffff;
+  --bg-soft: #f6f7f8;
+  --fg: #1f2328;
+  --muted: #5c6670;
+  --line: #e6e8eb;
+  --accent: #c2410c;
+  --accent-soft: #fdf0e7;
+  --up: #15803d;
+  --down: #b91c1c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --bg-soft: #161b22;
+    --fg: #e6edf3;
+    --muted: #9198a1;
+    --line: #262c34;
+    --accent: #f0b429;
+    --accent-soft: #2a2113;
+    --up: #3fb950;
+    --down: #f85149;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: ui-sans-serif, system-ui, -apple-system, "PingFang SC",
+    "Microsoft YaHei", "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
+}
+main { max-width: 42rem; margin: 0 auto; padding: 28px 20px 64px; }
+h1, h2, h3 { line-height: 1.3; font-weight: 600; }
+h2 {
+  font-size: 1.05rem;
+  margin: 40px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+p { margin: 10px 0; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.muted { color: var(--muted); font-size: 0.85rem; }
+
+.hero { margin-bottom: 8px; }
+.eyebrow {
+  font-size: 0.78rem;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+.hero .pct {
+  font-size: 3rem;
+  font-weight: 700;
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.bar {
+  height: 10px;
+  background: var(--bg-soft);
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 14px 0 10px;
+}
+.bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  min-width: 3px;
+}
+.hero .sub { margin: 0; font-size: 0.95rem; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 18px 0 0;
+}
+.grid div { background: var(--bg); padding: 12px 14px; min-width: 0; }
+.grid dt { font-size: 0.76rem; color: var(--muted); margin: 0 0 2px; }
+.grid dd { margin: 0; font-size: 1.02rem; font-weight: 600; overflow-wrap: anywhere; }
+
+table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+th { color: var(--muted); font-weight: 500; font-size: 0.8rem; }
+td.num, th.num { text-align: right; }
+tr:last-child td { border-bottom: 0; }
+.total td { font-weight: 600; }
+
+figure { margin: 14px 0 0; }
+figure img { width: 100%; height: auto; display: block; }
+figcaption { font-size: 0.8rem; color: var(--muted); margin-top: 8px; }
+
+details {
+  margin: 14px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 14px;
+}
+details[open] { padding-bottom: 12px; }
+summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 500;
+  list-style: none;
+}
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "＋ "; color: var(--muted); }
+details[open] summary::before { content: "－ "; }
+
+.note {
+  background: var(--bg-soft);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  padding: 10px 14px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 14px 0 0;
+}
+.note strong { color: var(--fg); font-weight: 600; }
+.warn { border-left-color: var(--down); }
+.up { color: var(--up); }
+.down { color: var(--down); }
+
+footer {
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* ---- 可缩放的资产走势图 ----
+   README 里的 SVG 是静态图，GitHub 会剥离脚本；只有这个页面能交互。
+   横向拖拽用 pan-y 放行：手指竖着划仍然滚页面，横着划才平移图表。 */
+.zoom {
+  margin: 12px 0 0;
+  touch-action: pan-y;
+}
+.zoom svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+}
+.zoom svg:active { cursor: grabbing; }
+.zoom-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.zoom-bar button {
+  font: inherit;
+  font-size: 0.85rem;
+  line-height: 1;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-soft);
+  color: var(--fg);
+  cursor: pointer;
+}
+.zoom-bar button:hover { border-color: var(--accent); }
+.zoom-bar .span-txt {
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  /* flex 子项默认 min-width:auto，长文本会把整行撑出屏幕 */
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ac-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+.ac-tick {
+  fill: var(--muted);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.ac-line {
+  fill: none;
+  stroke: #2563eb;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.ac-dot { fill: #2563eb; }
+.ac-ghost {
+  fill: none;
+  stroke: #2563eb;
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+  opacity: 0.5;
+}
+.ac-anchor { fill: none; stroke: #2563eb; stroke-width: 2; }
+.ac-end {
+  fill: var(--fg);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+/* 悬停提示：指着图上任意位置，显示横轴上最近那个点的日期与总资产。
+   气泡用 --bg-soft 填充 + --line 描边，两种主题下都读得清；
+   金额用 tabular 数字风格对齐，避免 ¥1 和 ¥7 宽度不同导致气泡抖动。 */
+.ac-hover-line {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.55;
+}
+.ac-hover-dot {
+  fill: var(--bg);
+  stroke: #2563eb;
+  stroke-width: 2;
+}
+.ac-tip-bg {
+  fill: var(--bg-soft);
+  stroke: var(--line);
+  stroke-width: 1;
+  /* 浅色主题下 --bg-soft 与页面底色只差一点，靠阴影把边界撑出来 */
+  filter: drop-shadow(0 2px 5px rgba(15, 23, 42, 0.18));
+}
+.ac-tip-date, .ac-tip-kind, .ac-tip-val {
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.ac-tip-date { fill: var(--muted); }
+.ac-tip-val { fill: var(--fg); }
+.ac-tip-kind { fill: var(--muted); }
+.ac-a, .ac-b { stop-color: #2563eb; }
+@media (prefers-color-scheme: dark) {
+  .ac-line { stroke: #60a5fa; }
+  .ac-ghost { stroke: #60a5fa; }
+  .ac-anchor { stroke: #60a5fa; }
+  .ac-dot { fill: #60a5fa; }
+  .ac-hover-dot { stroke: #60a5fa; }
+  .ac-tip-bg { filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6)); }
+  .ac-a, .ac-b { stop-color: #60a5fa; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <p class="eyebrow">FIRE 进度</p>
+    <h1 class="pct">16.19%</h1>
+    <div class="bar"><span style="width:16.19%"></span></div>
+    <p class="sub">¥29,285.50 / ¥180,837.21</p>
+    <p class="muted">更新于 2026-12-06 03:58　·　基金净值日 2026-12-03　·　
+      稳定币/活钱为手动报数快照</p>
+  </header>
+
+  <dl class="grid"><div><dt>★ 出发门槛</dt><dd>¥54,113.00</dd></div><div><dt>咖啡师 FIRE 门槛</dt><dd>¥180,837.21</dd></div><div><dt>完全 FIRE 门槛</dt><dd>¥382,604.65</dd></div><div><dt>当前资产</dt><dd>¥29,285.50</dd></div><div><dt>★ 出发门槛完成度</dt><dd>54.12%</dd></div><div><dt>咖啡师 FIRE 门槛完成度</dt><dd>16.19%</dd></div><div><dt>完全 FIRE 门槛完成度</dt><dd>7.65%</dd></div><div><dt>兼职净收入（月）</dt><dd>¥723.00</dd></div><div><dt>组合需覆盖（月，咖啡师 FIRE）</dt><dd>¥648.00</dd></div></dl>
+
+  <h2>进度曲线</h2>
+  <figure><img src="curve.svg" alt="FIRE 进度曲线" loading="lazy"><figcaption>竖虚线是口径调整日，那天目标变了，所以曲线出现台阶。</figcaption></figure>
+
+  <h2>资产走势</h2>
+  <p class="muted">滚轮或双指缩放、拖拽平移、双击复位。纵轴随可见范围自适应——放大之后，每天的涨跌才看得清。</p>
+  <figure class="zoom" id="ac-figure">
+    <svg id="ac-svg" viewBox="0 0 680 320" role="img" aria-label="资产走势（可缩放）">
+      <defs>
+        <linearGradient id="acFill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" class="ac-a" stop-opacity="0.26"/>
+          <stop offset="100%" class="ac-b" stop-opacity="0.02"/>
+        </linearGradient>
+      </defs>
+    </svg>
+    <div class="zoom-bar" id="ac-bar">
+      <button type="button" data-ac="out" aria-label="缩小">−</button>
+      <button type="button" data-ac="in" aria-label="放大">+</button>
+      <button type="button" data-ac="reset">复位</button>
+      <span class="span-txt" id="ac-span"></span>
+    </div>
+    <figcaption>账面值本身，不是收益率。虚线表示没有逐日数据，空心圆是孤立记录。竖虚线是口径扩大或手动报数上调日。</figcaption>
+  </figure>
+  <noscript><figure><img src="assets.svg" alt="资产走势（账面值）" loading="lazy"><figcaption>账面值本身，不是收益率。</figcaption></figure></noscript>
+  <script id="ac-data" type="application/json">[{"t":0,"v":0.0,"k":1},{"t":284,"v":7206.83,"k":2},{"t":472,"v":13535.02,"k":0},{"t":473,"v":13745.0,"k":0},{"t":474,"v":13577.24,"k":0},{"t":475,"v":14220.35,"k":0},{"t":476,"v":13886.2,"k":0},{"t":477,"v":14043.92,"k":0},{"t":478,"v":14060.57,"k":0},{"t":479,"v":14008.33,"k":0},{"t":480,"v":14337.13,"k":0},{"t":481,"v":14168.37,"k":0},{"t":482,"v":14315.46,"k":0},{"t":483,"v":15014.26,"k":0},{"t":484,"v":14989.3,"k":0},{"t":485,"v":14550.6,"k":0},{"t":486,"v":14375.21,"k":0},{"t":487,"v":14542.75,"k":0},{"t":488,"v":14439.87,"k":0},{"t":489,"v":14865.79,"k":0},{"t":490,"v":14931.88,"k":0},{"t":491,"v":14984.13,"k":0},{"t":492,"v":14812.91,"k":0},{"t":493,"v":14506.15,"k":0},{"t":494,"v":14726.68,"k":0},{"t":495,"v":14694.78,"k":0},{"t":496,"v":15212.83,"k":0},{"t":497,"v":15299.97,"k":0},{"t":498,"v":15445.97,"k":0},{"t":499,"v":15609.9,"k":0},{"t":500,"v":15268.21,"k":0},{"t":501,"v":15252.98,"k":0},{"t":502,"v":14974.94,"k":0},{"t":503,"v":15511.64,"k":0},{"t":504,"v":15442.84,"k":0},{"t":505,"v":19914.36,"k":0},{"t":506,"v":20125.39,"k":0},{"t":507,"v":20238.27,"k":0},{"t":508,"v":19513.89,"k":0},{"t":509,"v":19510.65,"k":0},{"t":510,"v":20012.7,"k":0},{"t":512,"v":19632.52,"k":0},{"t":513,"v":19993.53,"k":0},{"t":514,"v":20277.45,"k":0},{"t":515,"v":19284.89,"k":0},{"t":516,"v":19331.98,"k":0},{"t":517,"v":19799.58,"k":0},{"t":518,"v":19498.05,"k":0},{"t":519,"v":19567.75,"k":0},{"t":520,"v":19558.87,"k":0},{"t":521,"v":19242.32,"k":0},{"t":522,"v":25202.88,"k":0},{"t":523,"v":25218.89,"k":0},{"t":524,"v":25218.89,"k":0},{"t":525,"v":25152.7,"k":0},{"t":526,"v":25168.16,"k":0},{"t":527,"v":25058.28,"k":0},{"t":528,"v":25029.55,"k":0},{"t":529,"v":25097.64,"k":0},{"t":530,"v":25008.62,"k":0},{"t":531,"v":25008.62,"k":0},{"t":532,"v":24766.76,"k":0},{"t":533,"v":25069.92,"k":0},{"t":534,"v":25138.93,"k":0},{"t":535,"v":25056.68,"k":0},{"t":536,"v":25054.47,"k":0},{"t":537,"v":25054.79,"k":0},{"t":538,"v":25046.43,"k":0},{"t":539,"v":28984.96,"k":0},{"t":540,"v":29030.49,"k":0},{"t":541,"v":29108.56,"k":0},{"t":542,"v":29225.56,"k":0},{"t":543,"v":29218.41,"k":0},{"t":544,"v":29270.45,"k":0},{"t":545,"v":29285.5,"k":0}]</script>
+  <script id="ac-base" type="application/json">"2025-06-09"</script>
+
+  <h2>资产构成</h2>
+  <table>
+    <tr><th>资产</th><th class="num">市值</th><th class="num">占比</th></tr>
+    <tr><td>标普500基金</td><td class='num'>¥1,380.74</td><td class='num'>4.7%</td></tr><tr><td>纳指100基金</td><td class='num'>¥4,216.37</td><td class='num'>14.4%</td></tr><tr><td>稳定币</td><td class='num'>¥13,868.79</td><td class='num'>47.4%</td></tr><tr><td>人民币活钱</td><td class='num'>¥5,818.60</td><td class='num'>19.9%</td></tr><tr><td>应急储备（小荷包）</td><td class='num'>¥4,001.00</td><td class='num'>13.7%</td></tr><tr class='total'><td>合计</td><td class='num'>¥29,285.50</td><td class='num'>100.0%</td></tr>
+  </table>
+  <p class="note">权益基金、稳定币与人民币活钱都计入分子。稳定币按实时汇率折算，
+    汇率变动会直接改变完成度；池内互换（如稳定币买标普500）不改变进度。</p>
+
+      <h2>手动维护资产明细</h2>
+      <table>
+        <tr><th>项目</th><th class="num">数量</th><th class="num">折人民币</th></tr>
+        <tr><td>USDT</td><td class='num'>1,306</td><td class='num'>¥8,726.04</td></tr><tr><td>USDC</td><td class='num'>770</td><td class='num'>¥5,142.75</td></tr><tr><td>人民币活钱（余额宝）</td><td class='num'>—</td><td class='num'>¥5,818.60</td></tr><tr><td>应急储备（支付宝小荷包）</td><td class='num'>¥0.2/天</td><td class='num'>¥4,001.00</td></tr>
+      </table>
+      <p class="note">稳定币按 USD/CNY 6.6806 折算，汇率变动会改变完成度；交易所限额活动年化按 7% 记（区间 2–7%），活动结束即为下沿。人民币活钱按 1% 保守取值。
+      应急储备按每天 ¥0.2 自动推算余额（快照
+      2026-12-03，已累计 3 天），
+      不参与加权年化。三项都计入分子，由本人手动报数。</p>
+    
+
+      <h2>投入与盈亏</h2>
+      <table>
+        <tr><th>累计投入</th><td class="num">¥29,284.90</td></tr>
+        <tr><th>当前市值</th><td class="num">¥29,285.50</td></tr>
+        <tr><th>累计盈亏</th><td class="num up">¥0.60</td></tr>
+        <tr><th>累计收益率</th><td class="num up">+0.00%</td></tr>
+      </table>
+    
+
+      <details>
+        <summary>月开销明细 · 牡丹江 · 单人 · 租房 · 极简（当前基准方案）</summary>
+        <table>
+          <tr><td>房租</td><td class='num'>¥500.00</td></tr><tr><td>水费</td><td class='num'>¥12.00</td></tr><tr><td>电费</td><td class='num'>¥55.00</td></tr><tr><td>燃气/液化气</td><td class='num'>¥35.00</td></tr><tr><td>家电维修与更换摊销</td><td class='num'>¥20.00</td></tr><tr><td>网络与手机</td><td class='num'>¥30.00</td></tr><tr><td>食品</td><td class='num'>¥300.00</td></tr><tr><td>饮用水</td><td class='num'>¥15.00</td></tr><tr><td>日用品</td><td class='num'>¥22.00</td></tr><tr><td>交通</td><td class='num'>¥30.00</td></tr><tr><td>探亲与返乡交通</td><td class='num'>¥100.00</td></tr><tr><td>衣物</td><td class='num'>¥30.00</td></tr><tr><td>杂项（快递与小额）</td><td class='num'>¥5.00</td></tr><tr><td>医疗自付预留</td><td class='num'>¥80.00</td></tr><tr><td>应急与物价缓冲</td><td class='num'>¥137.00</td></tr>
+          <tr class="total"><td>合计（15 项）</td>
+          <td class="num">¥1,371.00</td></tr>
+        </table>
+        <p class="muted">一次性落地支出 ¥1,000.00，不计入月开销。</p>
+      </details>
+    
+
+      <h2>每小时被动收入</h2>
+      <p><strong>¥0.16</strong> / 小时 ·
+        ¥113.74 / 月 ·
+        ¥1,364.83 / 年</p>
+      <p class="muted">按当前持仓和预期年化 5.4% 加权算出来的，
+        相当于月开销的 8.3%。</p>
+      <p class="note warn">这是「资产平均在长多快」，不是「能花多少」。
+        按 4.3% 提取率算，同样这笔资产每月只有
+        ¥90.60。</p>
+    
+
+  <h2>挂图（当前实际收支）</h2>
+  <p class="muted">月收入 ¥2,200.00 ·
+    月开销 ¥240.00 ·
+    月盈余 ¥1,960.00 ·
+    投资收入 ¥113.74（预期年化 5.40%）</p>
+  <figure><img src="wall_chart.svg" alt="挂图：当前实际收支与投资收入" loading="lazy"><figcaption>交叉点：投资收入覆盖月开销需资产 ¥53,354.24，当前 54.9%。</figcaption></figure>
+  <p class="note">用现在真实发生的收支，不是 FIRE 后的设想；不参与任何目标计算。
+    收入/开销是当前值画成水平线，投资收入线按当前预期年化折算历史资产，非实测收益。 按提取率口径每月只有 ¥90.60，预期年化不等于能安全花多少。</p>
+
+
+      <h2>外推</h2>
+      <p>按「定投 + 资产增值」外推：日投 ¥20.00
+        （月 ¥600.00），叠加当前持仓按加权预期年化
+        5.40% 增长，
+        约 <strong>12.4 年</strong> 后达到目标（2039-05-13）。</p>
+      <p class="note">区间：悲观 16.4 年 · 基准 12.4 年 ·
+        乐观 11.8 年。差距全部来自收益率假设。</p>
+    
+
+  <footer>
+    <p>数据源：<a href="https://github.com/SayangChun/sp500-dca">基金持仓</a>、
+      东方财富（纳指100 净值）。
+      稳定币与人民币活钱由本人手动报数，汇率来自 open.er-api.com。</p>
+    <p>个人资产记录，不构成任何投资建议。完整说明见
+      <a href="https://github.com/SayangChun/FIRE-Progress">GitHub 仓库</a>。</p>
+  </footer>
+</main>
+<script>
+(function () {
+  var dataEl = document.getElementById('ac-data');
+  var svg = document.getElementById('ac-svg');
+  if (!dataEl || !svg) return;
+
+  var pts;
+  try { pts = JSON.parse(dataEl.textContent || '[]'); } catch (e) { pts = []; }
+  if (!pts || pts.length < 2) {
+    var f = document.getElementById('ac-figure');
+    if (f) f.style.display = 'none';
+    return;
+  }
+
+  var baseEl = document.getElementById('ac-base');
+  var baseIso = '2020-01-01';
+  try { baseIso = JSON.parse(baseEl.textContent || '""') || baseIso; } catch (e) {}
+  var BASE = Date.parse(baseIso + 'T00:00:00Z');
+  if (!isFinite(BASE)) BASE = Date.parse('2020-01-01T00:00:00Z');
+
+  var NS = 'http://www.w3.org/2000/svg';
+  var W = 680, H = 320, PL = 62, PR = 74, PT = 66, PB = 34;
+  var PW = W - PL - PR, PH = H - PT - PB;
+  var t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+  var view = { a: t0, b: t1 };
+
+  var plot = document.createElementNS(NS, 'g');
+  svg.appendChild(plot);
+
+  // 悬停提示单独一层，画在 plot 之上。
+  // 分成两层是因为拖拽平移每帧都会清空重画 plot，
+  // 提示框跟着一起重画会闪；而且 pointer-events:none 让这层不挡缩放拖拽。
+  var hoverG = document.createElementNS(NS, 'g');
+  hoverG.setAttribute('pointer-events', 'none');
+  svg.appendChild(hoverG);
+
+  var geom = null;    // draw() 算完坐标映射后写进来，drawHover() 读
+  var hoverX = null;  // 鼠标在 viewBox 坐标系下的 x；null = 不显示提示
+
+  function el(name, attrs, text) {
+    var n = document.createElementNS(NS, name);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function fmtNum(v, dec) {
+    return v.toLocaleString('en-US', {
+      minimumFractionDigits: dec, maximumFractionDigits: dec
+    });
+  }
+  function money(v, dec) { return '¥' + fmtNum(v, dec || 0); }
+  function fmtDate(t) {
+    return new Date(BASE + t * 86400000).toISOString().slice(0, 10);
+  }
+  function niceStep(span) {
+    var rough = span / 4;
+    var mag = Math.pow(10, Math.floor(Math.log(rough) / Math.LN10));
+    var cands = [1, 2, 2.5, 5, 10];
+    for (var i = 0; i < cands.length; i++) {
+      var s = cands[i] * mag;
+      var n = Math.ceil(span / s);
+      if (n >= 3 && n <= 6) return s;
+    }
+    return 10 * mag;
+  }
+
+  function draw() {
+    var a = view.a, b = view.b;
+    // 取覆盖窗口的最小点集，两端各多带一个外侧点——
+    // 只留窗口内的点的话，放大到只剩一两个点时线就画不出来了
+    var loI = 0, hiI = pts.length - 1;
+    for (var i0 = 0; i0 < pts.length; i0++) if (pts[i0].t <= a) loI = i0;
+    for (var i1 = pts.length - 1; i1 >= 0; i1--) if (pts[i1].t >= b) hiI = i1;
+    if (hiI <= loI) hiI = Math.min(loI + 1, pts.length - 1);
+    var vis = pts.slice(loI, hiI + 1);
+
+    var lo = Infinity, hi = -Infinity;
+    for (var j = 0; j < vis.length; j++) {
+      if (vis[j].v < lo) lo = vis[j].v;
+      if (vis[j].v > hi) hi = vis[j].v;
+    }
+    var span = Math.max(hi - lo, 1);
+    var loP = Math.max(lo - span * 0.14, 0);
+    var hiP = hi + span * 0.16;
+    var step = niceStep(hiP - loP);
+    var yLo = Math.floor(loP / step) * step;
+    var yHi = Math.ceil(hiP / step) * step;
+    if (yHi - yLo < step) yHi = yLo + step;
+    var dec = step < 1 ? 2 : 0;
+
+    function X(t) { return PL + PW * (t - a) / (b - a); }
+    function Y(v) { return PT + PH * (1 - (v - yLo) / (yHi - yLo)); }
+
+    while (plot.firstChild) plot.removeChild(plot.firstChild);
+
+    // 图例：有虚线/孤立记录时才出现，说明符号含义
+    var hasGhost = false, hasAnchor = false, realCount = 0;
+    for (var g = 0; g < pts.length; g++) {
+      if (pts[g].k !== 0) hasGhost = true;
+      if (pts[g].k === 2) hasAnchor = true;
+      if (pts[g].k === 0) realCount++;
+    }
+    if (hasGhost) {
+      plot.appendChild(el('line', { x1: PL, y1: 14, x2: PL + 20, y2: 14, 'class': 'ac-line' }));
+      plot.appendChild(el('text', {
+        'class': 'ac-tick', x: PL + 26, y: 18, 'font-size': 10
+      }, '实测记录 ' + realCount + ' 天'));
+      plot.appendChild(el('line', { x1: PL + 128, y1: 14, x2: PL + 148, y2: 14, 'class': 'ac-ghost' }));
+      plot.appendChild(el('text', {
+        'class': 'ac-tick', x: PL + 154, y: 18, 'font-size': 10
+      }, '无逐日数据'));
+      if (hasAnchor) {
+        plot.appendChild(el('circle', { cx: PL + 232, cy: 14, r: 3, 'class': 'ac-anchor' }));
+        plot.appendChild(el('text', {
+          'class': 'ac-tick', x: PL + 240, y: 18, 'font-size': 10
+        }, '孤立记录'));
+      }
+    }
+
+    for (var v = yLo; v <= yHi + step * 1e-6; v += step) {
+      var y = Y(v);
+      plot.appendChild(el('line', { 'class': 'ac-grid', x1: PL, y1: y, x2: PL + PW, y2: y }));
+      plot.appendChild(el('text', {
+        'class': 'ac-tick', x: PL - 8, y: y + 3.5,
+        'text-anchor': 'end', 'font-size': 10
+      }, money(v, dec)));
+    }
+
+    // 分段：相邻两点都是逐日实测才实线 + 填面积，否则虚线。
+    // 虚线的含义是「两点之间没有逐日数据」，不是「这几天没涨」。
+    var bottom = PT + PH;
+    var segs = [], si = 0, sn = vis.length;
+    while (si < sn - 1) {
+      var solid = vis[si].k === 0 && vis[si + 1].k === 0;
+      var sj = si;
+      while (sj < sn - 1) {
+        var s2 = vis[sj].k === 0 && vis[sj + 1].k === 0;
+        if (s2 !== solid) break;
+        sj++;
+      }
+      var sd = '';
+      for (var sk = si; sk <= sj; sk++) {
+        sd += (sk === si ? 'M' : 'L') + X(vis[sk].t).toFixed(1) + ',' + Y(vis[sk].v).toFixed(1);
+      }
+      segs.push({ d: sd, solid: solid, i: si, j: sj });
+      si = sj;
+    }
+
+    for (var pa = 0; pa < segs.length; pa++) {
+      if (!segs[pa].solid) continue;
+      plot.appendChild(el('path', {
+        d: segs[pa].d +
+           'L' + X(vis[segs[pa].j].t).toFixed(1) + ',' + bottom +
+           'L' + X(vis[segs[pa].i].t).toFixed(1) + ',' + bottom + 'Z',
+        fill: 'url(#acFill)'
+      }));
+    }
+    for (var pl = 0; pl < segs.length; pl++) {
+      plot.appendChild(el('path', {
+        d: segs[pl].d,
+        'class': segs[pl].solid ? 'ac-line' : 'ac-ghost'
+      }));
+    }
+
+    // 孤立记录：空心圆 + 金额
+    for (var an = 0; an < vis.length; an++) {
+      if (vis[an].k !== 2) continue;
+      var ax = X(vis[an].t), ay = Y(vis[an].v);
+      plot.appendChild(el('circle', { cx: ax, cy: ay, r: 3.2, 'class': 'ac-anchor' }));
+      var aly = ay + 16 < bottom - 2 ? ay + 16 : ay - 8;
+      plot.appendChild(el('text', {
+        'class': 'ac-tick ac-anchor-label', x: ax, y: aly, 'text-anchor': 'middle',
+        'font-size': 9, 'data-t': vis[an].t
+      }, money(vis[an].v, dec)));
+    }
+
+    plot.appendChild(el('circle', {
+      cx: X(vis[0].t), cy: Y(vis[0].v), r: 2.6, 'class': 'ac-dot', opacity: 0.55
+    }));
+    var lx = X(vis[vis.length - 1].t), ly = Y(vis[vis.length - 1].v);
+    plot.appendChild(el('circle', { cx: lx, cy: ly, r: 3.6, 'class': 'ac-dot' }));
+    plot.appendChild(el('text', {
+      'class': 'ac-end', x: Math.min(lx + 9, W - 56), y: ly + 4,
+      'font-size': 11.5, 'font-weight': 600
+    }, money(vis[vis.length - 1].v, dec)));
+
+    var n = 4;
+    for (var q = 0; q < n; q++) {
+      var t = a + (b - a) * q / (n - 1);
+      plot.appendChild(el('text', {
+        'class': 'ac-tick', x: X(t), y: H - 12, 'font-size': 10,
+        'text-anchor': q === 0 ? 'start' : (q === n - 1 ? 'end' : 'middle')
+      }, fmtDate(t)));
+    }
+
+    var spanEl = document.getElementById('ac-span');
+    if (spanEl) {
+      spanEl.textContent = Math.round(b - a) + ' 天';
+      spanEl.title = fmtDate(a) + ' → ' + fmtDate(b);
+    }
+
+    // 缩放/平移后坐标映射变了，提示框要按新映射重画一遍，
+    // 否则它会停在旧位置上指着别的点。
+    geom = { a: a, b: b, yLo: yLo, yHi: yHi };
+    drawHover();
+  }
+
+  // 估算文本宽度：中文按 1 个字宽，ASCII 按 0.56。
+  // 只是给气泡定宽，不用精确——精确要 getBBox()，那得等布局，反而会抖。
+  function textW(s, fs) {
+    var w = 0;
+    for (var i = 0; i < s.length; i++) {
+      w += s.charCodeAt(i) > 0x2e80 ? fs : fs * 0.56;
+    }
+    return w;
+  }
+
+  // 悬停提示：吸附横轴上最近的可见点。
+  // 不按像素距离设阈值——放大后点很稀，设阈值会出现「指着线却什么都不显示」；
+  // 代价是鼠标停在虚线段的空白处也会吸附到远端那个点，
+  // 所以气泡里必须写出该点的性质（假设起点 / 孤立记录 / 逐日实测），
+  // 让人一眼看出「这是假设，不是那天的实测」。
+  function drawHover() {
+    while (hoverG.firstChild) hoverG.removeChild(hoverG.firstChild);
+
+    // 每次先把所有锚点的常驻金额标签恢复显示，再决定要不要藏当前这个——
+    // 不清空的话，鼠标移走后标签会一直消失。
+    var labels = plot.querySelectorAll('.ac-anchor-label');
+    for (var li = 0; li < labels.length; li++) labels[li].setAttribute('opacity', '1');
+
+    if (hoverX == null || !geom) return;
+
+    var a = geom.a, b = geom.b;
+    function X(t) { return PL + PW * (t - a) / (b - a); }
+    function Y(v) { return PT + PH * (1 - (v - geom.yLo) / (geom.yHi - geom.yLo)); }
+
+    var best = null, bestD = Infinity;
+    for (var i = 0; i < pts.length; i++) {
+      var p = pts[i];
+      if (p.t < a || p.t > b) continue;
+      var d = Math.abs(X(p.t) - hoverX);
+      if (d < bestD) { bestD = d; best = p; }
+    }
+    if (!best) return;
+
+    var cx = X(best.t), cy = Y(best.v);
+    hoverG.appendChild(el('line', {
+      x1: cx, y1: PT, x2: cx, y2: PT + PH, 'class': 'ac-hover-line'
+    }));
+    hoverG.appendChild(el('circle', {
+      cx: cx, cy: cy, r: 4.6, 'class': 'ac-hover-dot'
+    }));
+
+    var kindTxt = best.k === 1 ? '假设起点（无记录）'
+                : best.k === 2 ? '孤立记录'
+                : '逐日实测';
+    var dTxt = fmtDate(best.t);
+    var vTxt = money(best.v, 2);
+
+    var padX = 9, padY = 7, lh = 15;
+    var bw = Math.max(textW(dTxt, 10), textW(vTxt, 12.5), textW(kindTxt, 9.5)) + padX * 2;
+    if (bw < 84) bw = 84;
+    var bh = lh * 3 + padY * 2 - 4;
+
+    // 默认放点的右上方：右边避开竖直参考线，上边避开锚点下方那个常驻金额标签。
+    var bx = cx + 13, by = cy - bh - 11;
+    if (bx + bw > W - 6) bx = cx - 13 - bw;
+    if (bx < 6) bx = 6;
+    if (by < 4) by = cy + 13;
+    if (by + bh > H - 18) by = H - 18 - bh;
+
+    // 悬停到锚点时把它那个常驻标签藏起来：气泡里是带分的精确值，
+    // 两个 ¥7,20x 挨在一起只会让人分不清哪个是哪个。
+    if (best.k === 2) {
+      for (var lb = 0; lb < labels.length; lb++) {
+        if (+labels[lb].getAttribute('data-t') === best.t) {
+          labels[lb].setAttribute('opacity', '0');
+        }
+      }
+    }
+
+    hoverG.appendChild(el('rect', {
+      x: bx, y: by, width: bw, height: bh, rx: 5, 'class': 'ac-tip-bg'
+    }));
+    hoverG.appendChild(el('text', {
+      'class': 'ac-tip-date', x: bx + padX, y: by + padY + 9, 'font-size': 10
+    }, dTxt));
+    hoverG.appendChild(el('text', {
+      'class': 'ac-tip-val', x: bx + padX, y: by + padY + 9 + lh,
+      'font-size': 12.5, 'font-weight': 600
+    }, vTxt));
+    hoverG.appendChild(el('text', {
+      'class': 'ac-tip-kind', x: bx + padX, y: by + padY + 9 + lh * 2, 'font-size': 9.5
+    }, kindTxt));
+  }
+
+  function clamp() {
+    var minSpan = 3, span = view.b - view.a;
+    if (span < minSpan) {
+      var c = (view.a + view.b) / 2;
+      view.a = c - minSpan / 2;
+      view.b = c + minSpan / 2;
+      span = minSpan;
+    }
+    if (span >= t1 - t0) { view.a = t0; view.b = t1; return; }
+    if (view.a < t0) { view.b += t0 - view.a; view.a = t0; }
+    if (view.b > t1) { view.a -= view.b - t1; view.b = t1; }
+  }
+
+  function zoomAt(factor, clientX) {
+    var r = svg.getBoundingClientRect();
+    var px = ((clientX == null ? (r.left + r.width / 2) : clientX) - r.left) / r.width * W;
+    var frac = Math.min(Math.max((px - PL) / PW, 0), 1);
+    var anchor = view.a + (view.b - view.a) * frac;
+    view.a = anchor - (anchor - view.a) * factor;
+    view.b = anchor + (view.b - anchor) * factor;
+    clamp();
+    draw();
+  }
+
+  svg.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    zoomAt(e.deltaY > 0 ? 1.3 : 1 / 1.3, e.clientX);
+  }, { passive: false });
+
+  var pointers = {};
+  var lastDist = 0;
+
+  svg.addEventListener('pointerdown', function (e) {
+    // 一按下去就把提示收掉：拖拽时气泡跟着手指跑，看着像在「选点」而不是平移。
+    // 放在 setPointerCapture 之前——那一步在个别情况下会抛异常，
+    // 放后面的话提示就收不掉了。
+    hoverX = null;
+    drawHover();
+    pointers[e.pointerId] = e.clientX;
+    if (svg.setPointerCapture) {
+      try { svg.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+  });
+
+  svg.addEventListener('pointermove', function (e) {
+    if (!(e.pointerId in pointers)) {
+      // 没按下 = 悬停，只更新提示层，不动 plot（不重绘整张图）
+      var hr = svg.getBoundingClientRect();
+      hoverX = (e.clientX - hr.left) / hr.width * W;
+      drawHover();
+      return;
+    }
+    var prev = pointers[e.pointerId];
+    pointers[e.pointerId] = e.clientX;
+    var ids = Object.keys(pointers);
+
+    if (ids.length >= 2) {
+      var xs = ids.map(function (id) { return pointers[id]; }).sort(function (p, q) { return p - q; });
+      var dist = xs[xs.length - 1] - xs[0];
+      if (lastDist > 0 && dist > 0) {
+        var mid = (xs[0] + xs[xs.length - 1]) / 2;
+        zoomAt(lastDist / dist, mid);
+      }
+      lastDist = dist;
+      return;
+    }
+
+    var r = svg.getBoundingClientRect();
+    var dx = (e.clientX - prev) / r.width * W;
+    var dt = -dx / PW * (view.b - view.a);
+    view.a += dt;
+    view.b += dt;
+    clamp();
+    draw();
+  });
+
+  function release(e) {
+    delete pointers[e.pointerId];
+    if (Object.keys(pointers).length < 2) lastDist = 0;
+  }
+  svg.addEventListener('pointerup', release);
+  svg.addEventListener('pointercancel', release);
+  svg.addEventListener('pointerleave', function () {
+    if (Object.keys(pointers).length) return;
+    hoverX = null;
+    drawHover();
+  });
+  svg.addEventListener('dblclick', function () {
+    view.a = t0; view.b = t1; draw();
+  });
+
+  var bar = document.getElementById('ac-bar');
+  if (bar) {
+    bar.addEventListener('click', function (e) {
+      var act = e.target && e.target.getAttribute('data-ac');
+      if (act === 'in') zoomAt(1 / 1.6, null);
+      else if (act === 'out') zoomAt(1.6, null);
+      else if (act === 'reset') { view.a = t0; view.b = t1; draw(); }
+    });
+  }
+
+  draw();
+})();
+</script>
+</body>
+</html>
