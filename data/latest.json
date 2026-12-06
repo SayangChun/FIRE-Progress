@@ -1,6 +1,6 @@
 {
-  "as_of": "2026-12-06T03:58:04+08:00",
-  "as_of_date": "2026-12-06",
+  "as_of": "2026-12-07T02:39:20+08:00",
+  "as_of_date": "2026-12-07",
   "fire": {
     "monthly_expense": 1371.0,
     "net_monthly_expense": 648.0,
@@ -207,13 +207,13 @@
     "override": false
   },
   "two_phase": {
-    "capital_cny": 29285.5,
+    "capital_cny": 29296.69,
     "annual_net_expense_cny": 7776.0,
     "rate": 0.043,
     "years": 4.2,
     "perpetual": false,
     "exhaust_age": 26.2,
-    "critical_rate": 0.2655,
+    "critical_rate": 0.2654,
     "graduation": "2029-06",
     "start_age": 22,
     "monthly_contribution": 2000,
@@ -252,11 +252,11 @@
   },
   "allocation": {
     "sp500_pct": 0.0471,
-    "ndx100_pct": 0.144,
-    "stablecoin_pct": 0.4736,
-    "cash_pct": 0.1987,
+    "ndx100_pct": 0.1439,
+    "stablecoin_pct": 0.4738,
+    "cash_pct": 0.1986,
     "emergency_pct": 0.1366,
-    "equity_pct": 0.1911,
+    "equity_pct": 0.191,
     "sp500_target_range": [
       0.25,
       0.3
@@ -265,10 +265,10 @@
     "note": "再平衡走场内标普500 ETF，不受场外每日 20 元限购约束"
   },
   "assets": {
-    "total_cny": 29285.5,
-    "progress": 0.16194399434156379,
-    "progress_pct": 16.1944,
-    "remaining_cny": 151551.71,
+    "total_cny": 29296.69,
+    "progress": 0.16200587319958845,
+    "progress_pct": 16.2006,
+    "remaining_cny": 151540.52,
     "sp500": {
       "value_cny": 1380.74,
       "invested_cny": 1419.29,
@@ -341,17 +341,17 @@
         {
           "asset": "USDT",
           "amount": 1306.17,
-          "value_cny": 8726.04
+          "value_cny": 8732.95
         },
         {
           "asset": "USDC",
           "amount": 769.8,
-          "value_cny": 5142.75
+          "value_cny": 5146.82
         }
       ],
       "total_units": 2075.97,
-      "usd_cny": 6.68063,
-      "value_cny": 13868.79,
+      "usd_cny": 6.685924,
+      "value_cny": 13879.78,
       "snapshot_date": "2026-11-30",
       "note": "预留用于在标普500 显著回撤时场内加仓，或场外申购额度放开时大额申购。",
       "included_in_assets": true
@@ -364,11 +364,11 @@
     },
     "emergency_reserve": {
       "label": "应急储备（支付宝小荷包）",
-      "value_cny": 4001.0,
+      "value_cny": 4001.2,
       "base_cny": 4000.4,
       "daily_yield_cny": 0.2,
-      "accrued_cny": 0.6,
-      "accrued_days": 3,
+      "accrued_cny": 0.8,
+      "accrued_days": 4,
       "snapshot_date": "2026-12-03",
       "stale_warn_days": 90,
       "note": "应急垫付金，正常情况下不动。余额按每日 ¥0.2 自动推算，取出或收益变动时须改快照。",
@@ -378,40 +378,40 @@
   "cost_basis": {
     "sp500_cny": 1419.29,
     "ndx100_cny": 4177.22,
-    "stablecoin_cny": 13868.79,
+    "stablecoin_cny": 13879.78,
     "cash_cny": 5818.6,
-    "emergency_reserve_cny": 4001.0,
-    "total_cny": 29284.9,
+    "emergency_reserve_cny": 4001.2,
+    "total_cny": 29296.09,
     "profit_cny": 0.6
   },
   "price": {
-    "usd_cny": 6.68063,
+    "usd_cny": 6.685924,
     "fx_source": "open.er-api.com",
-    "fetched_at": "2026-12-05T19:58:02+00:00"
+    "fetched_at": "2026-12-06T18:39:19+00:00"
   },
   "passive_income": {
     "hours_per_year": 8760,
-    "total_value_cny": 25284.5,
-    "weighted_rate": 0.053978836836797245,
-    "annual_cny": 1364.83,
-    "monthly_cny": 113.74,
-    "daily_cny": 3.7392602739726026,
-    "hourly_cny": 0.15580251141552512,
-    "rate_low": 0.019912400878008267,
-    "rate_high": 0.0617704206134193,
-    "hourly_low_cny": 0.05747432648401827,
-    "hourly_high_cny": 0.17829157534246579,
+    "total_value_cny": 25295.49,
+    "weighted_rate": 0.05398579746824434,
+    "annual_cny": 1365.59,
+    "monthly_cny": 113.8,
+    "daily_cny": 3.741342465753425,
+    "hourly_cny": 0.15588926940639272,
+    "rate_low": 0.019912438936743274,
+    "rate_high": 0.06177399607598035,
+    "hourly_low_cny": 0.05749941780821919,
+    "hourly_high_cny": 0.17837939497716898,
     "monthly_expense": 1371.0,
-    "coverage": 0.08295830294189156,
+    "coverage": 0.08300449793338197,
     "withdrawal_rate": 0.043,
-    "monthly_at_withdrawal_cny": 90.6,
-    "hourly_at_withdrawal_cny": 0.12411341324200911,
+    "monthly_at_withdrawal_cny": 90.64,
+    "hourly_at_withdrawal_cny": 0.12416735958904107,
     "assets": [
       {
         "key": "sp500",
         "label": "标普500基金",
         "value_cny": 1380.74,
-        "weight": 0.05460815914888568,
+        "weight": 0.054584433825950796,
         "rate": 0.06,
         "annual_cny": 82.84,
         "hourly_cny": 0.009457123287671232,
@@ -422,7 +422,7 @@
         "key": "ndx100",
         "label": "纳指100基金",
         "value_cny": 4216.37,
-        "weight": 0.16675710415471928,
+        "weight": 0.1666846540628389,
         "rate": 0.06,
         "annual_cny": 252.98,
         "hourly_cny": 0.028879246575342462,
@@ -432,11 +432,11 @@
       {
         "key": "stablecoin",
         "label": "稳定币",
-        "value_cny": 13868.79,
-        "weight": 0.5485095611936167,
+        "value_cny": 13879.78,
+        "weight": 0.5487057178967477,
         "rate": 0.07,
-        "annual_cny": 970.82,
-        "hourly_cny": 0.11082366438356167,
+        "annual_cny": 971.58,
+        "hourly_cny": 0.11091148401826485,
         "rate_low": 0.02,
         "rate_high": 0.07
       },
@@ -444,7 +444,7 @@
         "key": "cash_cny",
         "label": "人民币活钱",
         "value_cny": 5818.6,
-        "weight": 0.2301251755027784,
+        "weight": 0.23002519421446277,
         "rate": 0.01,
         "annual_cny": 58.19,
         "hourly_cny": 0.0066422374429223755,
@@ -457,45 +457,45 @@
     "monthly_income_cny": 2200.0,
     "monthly_expense_cny": 240.0,
     "monthly_surplus_cny": 1960.0,
-    "investment_monthly_cny": 113.74,
-    "expected_rate": 0.053978836836797245,
-    "crossover_capital_cny": 53354.24,
-    "current_capital_cny": 29285.5,
-    "crossover_pct": 54.88879257583422,
+    "investment_monthly_cny": 113.8,
+    "expected_rate": 0.05398579746824434,
+    "crossover_capital_cny": 53347.36,
+    "current_capital_cny": 29296.69,
+    "crossover_pct": 54.91684627881733,
     "note": null
   },
   "projection": {
     "sp500_cny_per_day": 20.0,
     "ndx100_cny_per_day": 0.0,
-    "usd_cny": 6.6806,
+    "usd_cny": 6.6859,
     "daily_cny": 20.0,
     "monthly_cny": 600.0,
-    "assets_cny": 25284.5,
+    "assets_cny": 25295.49,
     "weights": {
       "sp500": 0.0546,
-      "ndx100": 0.1668,
-      "stablecoin": 0.5485,
-      "cash_cny": 0.2301
+      "ndx100": 0.1667,
+      "stablecoin": 0.5487,
+      "cash_cny": 0.23
     },
     "weighted_rate": 0.054,
     "scenarios": {
       "low": {
         "rate": 0.0199,
         "days": 6004,
-        "eta": "2043-05-15"
+        "eta": "2043-05-16"
       },
       "base": {
         "rate": 0.054,
-        "days": 4541,
+        "days": 4540,
         "eta": "2039-05-13"
       },
       "high": {
         "rate": 0.0618,
-        "days": 4313,
+        "days": 4312,
         "eta": "2038-09-27"
       }
     },
-    "days_to_target": 4541,
+    "days_to_target": 4540,
     "eta": "2039-05-13",
     "reason": null
   },
@@ -511,11 +511,11 @@
     "low_cny": 54113.0,
     "high_cny": 108226.0,
     "note": "双线进度条的第一条。它回答「能不能走」，¥180,837.21 回答「能不能不工作」。",
-    "assets_cny": 29285.5,
-    "progress_low": 0.5411915805813761,
-    "progress_high": 0.27059579029068803,
-    "remaining_low_cny": 24827.5,
-    "remaining_high_cny": 78940.5,
+    "assets_cny": 29296.69,
+    "progress_low": 0.5413983700774305,
+    "progress_high": 0.27069918503871526,
+    "remaining_low_cny": 24816.31,
+    "remaining_high_cny": 78929.31,
     "reached_low": false,
     "reached_high": false
   },
@@ -527,9 +527,9 @@
         "label": "出发门槛",
         "subtitle": "能不能动身",
         "target_cny": 54113.0,
-        "progress": 0.5411915805813761,
-        "progress_pct": 54.1192,
-        "remaining_cny": 24827.5,
+        "progress": 0.5413983700774305,
+        "progress_pct": 54.1398,
+        "remaining_cny": 24816.31,
         "reached": false,
         "note": "医疗应急 + 空窗期月开销（不含一次性支出）；区间上沿 108,226.00（更保守的医疗额度与更长空窗）",
         "is_primary": true
@@ -539,9 +539,9 @@
         "label": "咖啡师 FIRE 门槛",
         "subtitle": "有兼职（每周 3 天 × 4h）",
         "target_cny": 180837.21,
-        "progress": 0.16194399434156379,
-        "progress_pct": 16.1944,
-        "remaining_cny": 151551.71,
+        "progress": 0.16200587319958845,
+        "progress_pct": 16.2006,
+        "remaining_cny": 151540.52,
         "reached": false,
         "note": "资产覆盖 (月开销 − 兼职净收入) = 648.00/月",
         "is_primary": false
@@ -551,9 +551,9 @@
         "label": "完全 FIRE 门槛",
         "subtitle": "完全不工作",
         "target_cny": 382604.65,
-        "progress": 0.07654245707677625,
-        "progress_pct": 7.6542,
-        "remaining_cny": 353319.15,
+        "progress": 0.07657170397693806,
+        "progress_pct": 7.6572,
+        "remaining_cny": 353307.96,
         "reached": false,
         "note": "资产覆盖全额月开销，不依赖任何劳动收入",
         "is_primary": false
@@ -563,8 +563,8 @@
   "full_fire": {
     "target_cny": 382604.65,
     "monthly_expense": 1371.0,
-    "progress_pct": 7.6542,
-    "remaining_cny": 353319.15,
+    "progress_pct": 7.6572,
+    "remaining_cny": 353307.96,
     "reached": false
   },
   "fulltime": {
@@ -594,36 +594,36 @@
     "projection": {
       "sp500_cny_per_day": 64.99,
       "ndx100_cny_per_day": 0.0,
-      "usd_cny": 6.6806,
+      "usd_cny": 6.6859,
       "daily_cny": 64.99,
       "monthly_cny": 1949.59,
-      "assets_cny": 25284.5,
+      "assets_cny": 25295.49,
       "weights": {
         "sp500": 0.0546,
-        "ndx100": 0.1668,
-        "stablecoin": 0.5485,
-        "cash_cny": 0.2301
+        "ndx100": 0.1667,
+        "stablecoin": 0.5487,
+        "cash_cny": 0.23
       },
       "weighted_rate": 0.054,
       "scenarios": {
         "low": {
           "rate": 0.0199,
           "days": 2153,
-          "eta": "2032-10-28"
+          "eta": "2032-10-29"
         },
         "base": {
           "rate": 0.054,
           "days": 1917,
-          "eta": "2032-03-06"
+          "eta": "2032-03-07"
         },
         "high": {
           "rate": 0.0618,
           "days": 1872,
-          "eta": "2032-01-21"
+          "eta": "2032-01-22"
         }
       },
       "days_to_target": 1917,
-      "eta": "2032-03-06",
+      "eta": "2032-03-07",
       "reason": null
     }
   },
@@ -632,5 +632,5 @@
     "sp500": true
   },
   "warnings": [],
-  "history_days": 73
+  "history_days": 74
 }
