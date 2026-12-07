@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-07T12:48:25+08:00",
+  "as_of": "2026-12-07T13:15:56+08:00",
   "as_of_date": "2026-12-07",
   "fire": {
     "monthly_expense": 1371.0,
@@ -417,7 +417,7 @@
   "price": {
     "usd_cny": 6.674023,
     "fx_source": "open.er-api.com",
-    "fetched_at": "2026-12-07T12:47:58+08:00"
+    "fetched_at": "2026-12-07T13:15:21+08:00"
   },
   "passive_income": {
     "hours_per_year": 8760,
@@ -674,6 +674,265 @@
   "sources": {
     "sp500": true
   },
-  "warnings": [],
+  "warnings": [
+    "标普500 市值取自上次成功值",
+    "标普500：读取失败，沿用上次成功值"
+  ],
+  "whv": {
+    "assets_cny": 29274.96,
+    "thresholds": {
+      "coffee_cny": 180837.21,
+      "full_cny": 382604.65
+    },
+    "plan": {
+      "intent": "先 WHV 尽可能多工作，攒够本金再回国 FIRE",
+      "start": "2029-07",
+      "routes": "澳洲 462（抽签）与新西兰 WHV（抢名额）并列备选，先到哪个算哪个",
+      "fallback": "两条都没成 → 毕业即回国，走牡丹江路线图 §3（毕业可动用约 ¥9.5 万那条）",
+      "not_this": "不是毕业即回国躺平 FIRE——阶段 A 推迟到 WHV 结束后",
+      "work_intent": "maximize"
+    },
+    "plan_scenario": "neutral",
+    "routes": [
+      {
+        "key": "australia",
+        "label": "澳大利亚 462（抽签）",
+        "fx": 4.43,
+        "fx_as_of": "2026-11-28",
+        "fx_key": "fx_aud_cny",
+        "stays": [
+          {
+            "months": 36,
+            "one_off_cny": 25581.0,
+            "scenarios": [
+              {
+                "key": "conservative",
+                "label": "保守·农场计件",
+                "hourly": 26.0,
+                "hours_per_week": 35.0,
+                "work_weeks": 40.0,
+                "gross_local": 36400.0,
+                "tax_local": 5460.0,
+                "living_local": 20800.0,
+                "annual_net_local": 10140.0,
+                "net_local": 30420.0,
+                "net_cny": 134760.6,
+                "total_cny": 138454.56,
+                "super_lost_cny": 36160.76,
+                "reaches": null,
+                "is_plan": false
+              },
+              {
+                "key": "neutral",
+                "label": "现实中性",
+                "hourly": 27.0,
+                "hours_per_week": 38.0,
+                "work_weeks": 42.0,
+                "gross_local": 43092.0,
+                "tax_local": 6463.8,
+                "living_local": 20800.0,
+                "annual_net_local": 15828.2,
+                "net_local": 47484.6,
+                "net_cny": 210356.78,
+                "total_cny": 214050.74,
+                "super_lost_cny": 42808.78,
+                "reaches": "coffee",
+                "is_plan": true
+              },
+              {
+                "key": "smooth",
+                "label": "顺利·半技能",
+                "hourly": 30.0,
+                "hours_per_week": 40.0,
+                "work_weeks": 46.0,
+                "gross_local": 55200.0,
+                "tax_local": 9810.0,
+                "living_local": 21996.0,
+                "annual_net_local": 23394.0,
+                "net_local": 70182.0,
+                "net_cny": 310906.26,
+                "total_cny": 314600.22,
+                "super_lost_cny": 54837.2,
+                "reaches": "coffee",
+                "is_plan": false
+              },
+              {
+                "key": "optimistic",
+                "label": "乐观·高薪岗",
+                "hourly": 34.0,
+                "hours_per_week": 45.0,
+                "work_weeks": 48.0,
+                "gross_local": 73440.0,
+                "tax_local": 15282.0,
+                "living_local": 24024.0,
+                "annual_net_local": 34134.0,
+                "net_local": 102402.0,
+                "net_cny": 453640.86,
+                "total_cny": 457334.82,
+                "super_lost_cny": 72957.32,
+                "reaches": "full",
+                "is_plan": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "newzealand",
+        "label": "新西兰 WHV（抢名额）",
+        "fx": 3.65,
+        "fx_as_of": "2026-12-01",
+        "fx_key": "fx_nzd_cny",
+        "stays": [
+          {
+            "months": 12,
+            "one_off_cny": 12825.0,
+            "scenarios": [
+              {
+                "key": "conservative",
+                "label": "保守·农场/服务业",
+                "hourly": 24.0,
+                "hours_per_week": 30.0,
+                "work_weeks": 44.0,
+                "gross_local": 31680.0,
+                "tax_local": 4452.0,
+                "living_local": 19760.0,
+                "annual_net_local": 7468.0,
+                "net_local": 7468.0,
+                "net_cny": 27258.2,
+                "total_cny": 43708.16,
+                "super_lost_cny": 0.0,
+                "reaches": null,
+                "is_plan": false
+              },
+              {
+                "key": "neutral",
+                "label": "现实中性",
+                "hourly": 25.0,
+                "hours_per_week": 36.0,
+                "work_weeks": 46.0,
+                "gross_local": 41400.0,
+                "tax_local": 6153.0,
+                "living_local": 22360.0,
+                "annual_net_local": 12887.0,
+                "net_local": 12887.0,
+                "net_cny": 47037.55,
+                "total_cny": 63487.51,
+                "super_lost_cny": 0.0,
+                "reaches": null,
+                "is_plan": true
+              },
+              {
+                "key": "smooth",
+                "label": "顺利·半技能",
+                "hourly": 28.0,
+                "hours_per_week": 40.0,
+                "work_weeks": 48.0,
+                "gross_local": 53760.0,
+                "tax_local": 8348.5,
+                "living_local": 24960.0,
+                "annual_net_local": 20451.5,
+                "net_local": 20451.5,
+                "net_cny": 74647.97,
+                "total_cny": 91097.93,
+                "super_lost_cny": 0.0,
+                "reaches": null,
+                "is_plan": false
+              }
+            ]
+          },
+          {
+            "months": 15,
+            "one_off_cny": 15745.0,
+            "scenarios": [
+              {
+                "key": "conservative",
+                "label": "保守·农场/服务业",
+                "hourly": 24.0,
+                "hours_per_week": 30.0,
+                "work_weeks": 44.0,
+                "gross_local": 31680.0,
+                "tax_local": 4452.0,
+                "living_local": 19760.0,
+                "annual_net_local": 7468.0,
+                "net_local": 9335.0,
+                "net_cny": 34072.75,
+                "total_cny": 47602.71,
+                "super_lost_cny": 0.0,
+                "reaches": null,
+                "is_plan": false
+              },
+              {
+                "key": "neutral",
+                "label": "现实中性",
+                "hourly": 25.0,
+                "hours_per_week": 36.0,
+                "work_weeks": 46.0,
+                "gross_local": 41400.0,
+                "tax_local": 6153.0,
+                "living_local": 22360.0,
+                "annual_net_local": 12887.0,
+                "net_local": 16108.75,
+                "net_cny": 58796.94,
+                "total_cny": 72326.9,
+                "super_lost_cny": 0.0,
+                "reaches": null,
+                "is_plan": true
+              },
+              {
+                "key": "smooth",
+                "label": "顺利·半技能",
+                "hourly": 28.0,
+                "hours_per_week": 40.0,
+                "work_weeks": 48.0,
+                "gross_local": 53760.0,
+                "tax_local": 8348.5,
+                "living_local": 24960.0,
+                "annual_net_local": 20451.5,
+                "net_local": 25564.38,
+                "net_cny": 93309.97,
+                "total_cny": 106839.93,
+                "super_lost_cny": 0.0,
+                "reaches": null,
+                "is_plan": false
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "plan_rows": [
+      {
+        "route": "australia",
+        "label": "澳大利亚 462（抽签）",
+        "months": 36,
+        "total_cny": 214050.74,
+        "reaches": "coffee"
+      },
+      {
+        "route": "newzealand",
+        "label": "新西兰 WHV（抢名额）",
+        "months": 12,
+        "total_cny": 63487.51,
+        "reaches": null
+      },
+      {
+        "route": "newzealand",
+        "label": "新西兰 WHV（抢名额）",
+        "months": 15,
+        "total_cny": 72326.9,
+        "reaches": null
+      }
+    ],
+    "best": {
+      "route": "australia",
+      "label": "澳大利亚 462（抽签）",
+      "months": 36,
+      "scenario": "optimistic",
+      "scenario_label": "乐观·高薪岗",
+      "total_cny": 457334.82,
+      "reaches": "full"
+    }
+  },
   "history_days": 74
 }

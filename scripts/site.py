@@ -21,6 +21,7 @@ from datetime import date as _date
 from pathlib import Path
 
 from . import config as cfgmod
+from .blocks import whv_verdict
 from .fmt import money
 
 # 资产顺序固定，避免 dict 顺序变化导致页面上下跳
@@ -1027,6 +1028,55 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
         乐观 {_y(high.get('days'))}。差距全部来自收益率假设。</p>
     """
 
+    # ---- 毕业后 WHV 路径（不参与任何目标计算）
+    whv = data.get("whv") or {}
+    whv_html = ""
+    if whv.get("routes"):
+        wth = whv.get("thresholds") or {}
+        wdep = data.get("departure")
+        wplan = whv.get("plan") or {}
+        summary_rows = "".join(
+            f"<tr><td>{r['label']}</td><td class='num'>{r['months']} 个月</td>"
+            f"<td class='num'>{money(r['total_cny'], cfg)}</td>"
+            f"<td>{whv_verdict(r['total_cny'], wth, wdep, cfg)}</td></tr>"
+            for r in whv.get("plan_rows") or []
+        )
+        detail_rows = []
+        for route in whv["routes"]:
+            symbol = {"australia": "A$", "newzealand": "NZ$"}.get(route["key"], "")
+            for block in route["stays"]:
+                for s in block["scenarios"]:
+                    detail_rows.append(
+                        f"<tr><td>{route['label']}</td>"
+                        f"<td class='num'>{block['months']} 个月</td>"
+                        f"<td>{s['label']}</td>"
+                        f"<td class='num'>{symbol}{s['net_local']:,.0f}</td>"
+                        f"<td class='num'>{money(s['total_cny'], cfg)}</td></tr>"
+                    )
+        whv_html = f"""
+  <h2>毕业后：WHV 路径</h2>
+  <p><strong>毕业后做什么</strong>：{str(wplan.get('intent') or '').rstrip('。')}。
+    {str(wplan.get('not_this') or '').rstrip('。')}。</p>
+  <p class="muted">{wplan.get('start') or '毕业后'} 起先试澳大利亚 462（抽签）与新西兰 WHV（抢名额），
+    先到哪个算哪个；两条都没成 → 毕业即回国。这是攒回国 FIRE 的本金，不是 FIRE 本身。</p>
+  <table>
+    <tr><th>路线</th><th class="num">停留</th><th class="num">回国时本金（中性档）</th><th>对照门槛</th></tr>
+    {summary_rows}
+  </table>
+  <details>
+    <summary>四档情景明细</summary>
+    <table>
+      <tr><th>路线</th><th class="num">停留</th><th>档位</th>
+        <th class="num">期净攒</th><th class="num">回国本金</th></tr>
+      {''.join(detail_rows)}
+    </table>
+  </details>
+  <p class="note warn">这笔钱还没挣到，所以不进分子、不进完成度、不进外推——上面所有完成度仍只算现在手里的资产。
+    汇率会动、找工有淡旺季、工时受体力与签证限制，四档只给量级，不是预测。
+    澳洲 462 要抽签（近年 8%–14.64%），连抽三年累计约 22%–38%，大概率抽不中，
+    所以「都没成」那条分支才是基线。</p>
+"""
+
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -1089,6 +1139,7 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
 {passive_html}
 {wall_html}
 {proj_html}
+{whv_html}
 
   <footer>
     <p>数据源：<a href="https://github.com/{cfg.sources.sp500.repo}">基金持仓</a>、

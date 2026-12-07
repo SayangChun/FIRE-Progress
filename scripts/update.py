@@ -20,6 +20,7 @@ if str(ROOT) not in sys.path:
 from scripts import config as cfgmod  # noqa: E402
 from scripts import fire as firemod  # noqa: E402
 from scripts import render as rendermod  # noqa: E402
+from scripts import whv as whvmod  # noqa: E402
 from scripts.sources import (  # noqa: E402
     ndx100 as ndx100_src,
     price as price_src,
@@ -443,6 +444,25 @@ def main() -> int:
             f"{em['accrued_days']} 天）"
         )
     print(f"  合计 = ¥{assets['total_cny']:,.2f}　完成度 = {assets['progress_pct']:.4f}%")
+
+    # 毕业后 WHV 路径（2029-07 起）。⚠️ 纯展示：算的是「回国时能有多少」，
+    # 那笔钱还没挣到，所以不进 total_cny、不进完成度、不进外推，
+    # 也不参与 is_material 的门控判断——它变了不需要重写当天记录。
+    whv_est = whvmod.estimate(
+        cfg,
+        assets["total_cny"],
+        {
+            "coffee_cny": fire["target_cny"],
+            "full_cny": (data.get("full_fire") or {}).get("target_cny"),
+        },
+    )
+    if whv_est:
+        data["whv"] = whv_est
+        for row in whv_est.get("plan_rows") or []:
+            print(
+                f"  WHV {row['label']} {row['months']} 个月（中性档）"
+                f"= ¥{row['total_cny']:,.2f}"
+            )
 
     material, reason = is_material(previous, data, cfg, history)
     if not material and not args.force:

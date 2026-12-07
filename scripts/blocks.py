@@ -424,6 +424,194 @@ def _passive_income_block(data: dict, cfg) -> str:
     return "\n".join(out)
 
 
+def whv_verdict(total: float, th: dict, dep: dict | None, cfg) -> str:
+    """把「回国本金」翻译成它站在哪条线前。
+
+    README 与静态页共用同一个判定，避免两处对同一个数给出不同结论。
+    """
+    full = float(th.get("full_cny") or 0.0)
+    coffee = float(th.get("coffee_cny") or 0.0)
+    if full > 0 and total >= full:
+        return "🎯 过完全 FIRE"
+    if coffee > 0 and total >= coffee:
+        gap = full - total if full > 0 else None
+        return (
+            f"☕ 过咖啡师 FIRE，差 {money(gap, cfg, decimals=0)} 到完全 FIRE"
+            if gap is not None
+            else "☕ 过咖啡师 FIRE"
+        )
+    if dep:
+        if total >= float(dep.get("high_cny") or 0.0):
+            return "过出发门槛上沿"
+        if total >= float(dep.get("low_cny") or 0.0):
+            return "只够出发门槛下沿"
+    return "连出发门槛都不够"
+
+
+def _whv_block(data: dict, cfg) -> str:
+    """毕业后 WHV 路径：海外积累期能攒多少，回国时够不够门槛。
+
+    ⚠️ 这一节**不参与 FIRE 计算**：那笔钱还没挣到，不进分子、不进完成度、
+       不进外推。它只回答「毕业后这几年值不值」和「回国时站在哪条线前」。
+
+    两个国家是**并列备选**，不是先后——所以表里并列摆着，不排先后顺序。
+    """
+    whv = data.get("whv")
+    if not whv or not whv.get("routes"):
+        return ""
+
+    th = whv.get("thresholds") or {}
+    dep = data.get("departure")
+    plan = whv.get("plan") or {}
+    rows = whv.get("plan_rows") or []
+    best = whv.get("best") or {}
+
+    out: list[str] = []
+    out.append("### 毕业后：WHV 打工度假路径")
+    out.append("")
+    intent = str(plan.get("intent") or "").strip().rstrip("。")
+    not_this = str(plan.get("not_this") or "").strip().rstrip("。")
+    if intent:
+        line = f"> **毕业后做什么**：{intent}。"
+        if not_this:
+            line += f"**{not_this}**。"
+        out.append(line)
+        out.append(">")
+    start = plan.get("start") or "毕业后"
+    out.append(
+        f"> **{start} 起**先试澳大利亚 462（抽签）与新西兰 WHV（抢名额），"
+        "先到哪个算哪个；两条都没成 → 毕业即回国，走牡丹江路线图。"
+    )
+    out.append("")
+
+    if rows:
+        out.append("| 路线 | 停留 | 回国时本金（中性档） | 对照门槛 |")
+        out.append("| --- | ---: | ---: | --- |")
+        for r in rows:
+            verdict = whv_verdict(r["total_cny"], th, dep, cfg)
+            out.append(
+                f"| {r['label']} | {r['months']} 个月 | {money(r['total_cny'], cfg)} "
+                f"| {verdict} |"
+            )
+        out.append("")
+
+    # 结论按路线分组说，避免把两条路线混成一个数字。
+    by_route: dict[str, list[dict]] = {}
+    for r in rows:
+        by_route.setdefault(r["route"], []).append(r)
+    bullets: list[str] = []
+    au_rows = by_route.get("australia") or []
+    nz_rows = by_route.get("newzealand") or []
+    if au_rows:
+        r = max(au_rows, key=lambda x: x["months"])
+        verdict = whv_verdict(r["total_cny"], th, dep, cfg)
+        bullets.append(
+            f"**澳大利亚 462 三年**：中性档回国约 **{money(r['total_cny'], cfg)}**，"
+            f"{verdict}——"
+            "这是唯一能靠一段积累期把咖啡师 FIRE 一次做完的路线。"
+        )
+    # 下沿单独说一句：只讲中性档会让读者把它当保底，最差那一档才是「能不能接受」的分界。
+    au_cons = next(
+        (
+            s
+            for route in whv["routes"]
+            if route["key"] == "australia"
+            for block in route["stays"]
+            for s in block["scenarios"]
+            if s["key"] == "conservative"
+        ),
+        None,
+    )
+    if au_cons:
+        verdict = whv_verdict(au_cons["total_cny"], th, dep, cfg)
+        bullets.append(
+            f"**下沿**：澳洲三年按「{au_cons['label']}」档只有 "
+            f"**{money(au_cons['total_cny'], cfg)}**，{verdict}——"
+            "农场计件遇上淡季就是这个量级，中性档不是保底。"
+        )
+    if nz_rows:
+        r = max(nz_rows, key=lambda x: x["months"])
+        verdict = whv_verdict(r["total_cny"], th, dep, cfg)
+        bullets.append(
+            f"**新西兰 WHV 最长 {r['months']} 个月**：中性档约 **{money(r['total_cny'], cfg)}**，"
+            f"{verdict}——"
+            "它攒的是一笔启动金，不是一整条 FIRE；回国后仍要靠工作接上。"
+        )
+    if best and best.get("route"):
+        verdict = whv_verdict(best["total_cny"], th, dep, cfg)
+        bullets.append(
+            f"**上限**：{best['label']} {best['months']} 个月按「{best['scenario_label']}」档，"
+            f"回国约 **{money(best['total_cny'], cfg)}**，{verdict}。"
+            "那要同时满足时薪、工时、周数都往好里走，当参考、不当计划。"
+        )
+    if bullets:
+        out.append("> " + bullets[0])
+        for b in bullets[1:]:
+            out.append(">")
+            out.append("> " + b)
+        out.append("")
+
+    # 四档明细折叠：数字要可追溯，但不占版面。
+    detail: list[str] = []
+    detail.append("<details>")
+    detail.append("<summary>四档情景明细（时薪 × 周工时 × 工作周数 → 净攒 → 回国本金）</summary>")
+    detail.append("")
+    for route in whv["routes"]:
+        symbol = {"australia": "A$", "newzealand": "NZ$"}.get(route["key"], "")
+        detail.append(f"**{route['label']}**　汇率 {route['fx']:.4f}（{route.get('fx_as_of') or '—'}）")
+        detail.append("")
+        detail.append("| 停留 | 档位 | 年毛收入 | 税 | 生活成本 | 期净攒 | 折人民币 | 回国本金 |")
+        detail.append("| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        for block in route["stays"]:
+            for s in block["scenarios"]:
+                mark = "（基准）" if s.get("is_plan") else ""
+                detail.append(
+                    f"| {block['months']} 个月 | {s['label']}{mark} | "
+                    f"{symbol}{s['gross_local']:,.0f} | {symbol}{s['tax_local']:,.0f} | "
+                    f"{symbol}{s['living_local']:,.0f} | {symbol}{s['net_local']:,.0f} | "
+                    f"{money(s['net_cny'], cfg)} | {money(s['total_cny'], cfg)} |"
+                )
+        detail.append("")
+    lost = [
+        s["super_lost_cny"]
+        for route in whv["routes"]
+        for block in route["stays"]
+        for s in block["scenarios"]
+        if s.get("super_lost_cny")
+    ]
+    if lost:
+        detail.append(
+            f"> super（澳洲雇主强制养老金）三年蒸发约 "
+            f"{money(min(lost), cfg)}–{money(max(lost), cfg)}："
+            "雇主缴的 11.5% 不在到手工资里，离境经 DASP 只能拿回约 35%。"
+            "这笔钱不算进上面的净攒，否则会把到手钱算多。"
+        )
+        detail.append(">")
+    detail.append(
+        "> 一次性成本已扣：签证、往返机票、雅思/体检/材料、强制保险，"
+        "延期费只在真的延到 15 个月时才计。不含 super。"
+    )
+    detail.append("")
+    detail.append("</details>")
+    out.extend(detail)
+    out.append("")
+
+    out.append(
+        "> ⚠️ **这笔钱没有进看板。** 它是「毕业后可能挣到」的钱，还没挣到，"
+        "所以不进分子、不进完成度、不进外推——看板上的完成度仍然只算现在手里的资产。"
+        "上面所有数字都是估算：汇率会动、找工有淡旺季、工时受体力与签证限制，"
+        "四档的意义是给出量级，不是预测。"
+    )
+    out.append(">")
+    out.append(
+        "> ⚠️ **澳洲 462 要抽签**：2024 年 34,161 人申请 5,000 名额（14.64%），"
+        "2025 年注册 13.9 万（不足 8%），连抽三年累计约 22%–38%——"
+        "大概率抽不中，所以「都没成」那条分支才是基线，不是意外。"
+    )
+    out.append("")
+    return "\n".join(out)
+
+
 def _wall_chart_block(data: dict, cfg) -> str:
     """《要钱还是要生活》挂图：当前真实收支 + 投资收入三条线。
 

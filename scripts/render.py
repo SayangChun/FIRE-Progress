@@ -15,6 +15,7 @@ from .blocks import (
     _stablecoin_block,
     _warnings_block,
     _wall_chart_block,
+    _whv_block,
 )
 from .charts import (
     asset_breaks,
@@ -466,6 +467,13 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
                     )
         else:
             out.append(f"暂不可外推：{proj.get('reason') or '数据不足'}")
+        out.append("")
+
+    # 毕业后路径排在最后：它讲的是「攒到之后怎么办」，与上面的进度、外推是两条时间线。
+    # ⚠️ 它不参与任何目标计算，段内自带这句边界说明。
+    whv_block = _whv_block(data, cfg)
+    if whv_block:
+        out.append(whv_block.strip())
         out.append("")
 
     warn_block = _warnings_block(data.get("warnings", []))
