@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-07T12:46:15+08:00",
+  "as_of": "2026-12-07T12:48:25+08:00",
   "as_of_date": "2026-12-07",
   "fire": {
     "monthly_expense": 1371.0,
@@ -417,7 +417,7 @@
   "price": {
     "usd_cny": 6.674023,
     "fx_source": "open.er-api.com",
-    "fetched_at": "2026-12-07T12:45:16+08:00"
+    "fetched_at": "2026-12-07T12:47:58+08:00"
   },
   "passive_income": {
     "hours_per_year": 8760,
@@ -675,5 +675,5 @@
     "sp500": true
   },
   "warnings": [],
-  "history_days": 71
+  "history_days": 74
 }
