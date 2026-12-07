@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-07T13:15:56+08:00",
+  "as_of": "2026-12-07T13:17:51+08:00",
   "as_of_date": "2026-12-07",
   "fire": {
     "monthly_expense": 1371.0,
@@ -300,14 +300,14 @@
       "invested_cny": 4177.22,
       "profit_cny": 39.15,
       "return_rate": 0.009372261934970982,
-      "latest_nav_date": "2026-12-03",
+      "latest_nav_date": "2026-12-02",
       "funds": [
         {
           "code": "018043",
           "short_name": "天弘纳斯达克100指数发起(QDII)A",
           "shares": 1330.28,
           "latest_nav": 1.8912,
-          "nav_date": "2026-12-03",
+          "nav_date": "2026-12-02",
           "market_value": 2515.83,
           "invested": 2317.08,
           "profit": 198.74,
@@ -318,7 +318,7 @@
           "short_name": "国泰纳斯达克100指数",
           "shares": 287.06,
           "latest_nav": 4.13,
-          "nav_date": "2026-12-03",
+          "nav_date": "2026-12-02",
           "market_value": 1185.56,
           "invested": 1300.01,
           "profit": -114.45,
@@ -329,7 +329,7 @@
           "short_name": "华安纳斯达克100ETF联接(QDII)A",
           "shares": 68.0,
           "latest_nav": 7.5732,
-          "nav_date": "2026-12-03",
+          "nav_date": "2026-12-02",
           "market_value": 514.98,
           "invested": 560.13,
           "profit": -45.15,
@@ -417,7 +417,7 @@
   "price": {
     "usd_cny": 6.674023,
     "fx_source": "open.er-api.com",
-    "fetched_at": "2026-12-07T13:15:21+08:00"
+    "fetched_at": "2026-12-07T05:17:50+00:00"
   },
   "passive_income": {
     "hours_per_year": 8760,
@@ -674,10 +674,7 @@
   "sources": {
     "sp500": true
   },
-  "warnings": [
-    "标普500 市值取自上次成功值",
-    "标普500：读取失败，沿用上次成功值"
-  ],
+  "warnings": [],
   "whv": {
     "assets_cny": 29274.96,
     "thresholds": {
