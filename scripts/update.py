@@ -134,11 +134,14 @@ def upsert_snapshot(history: list[dict], data: dict) -> list[dict]:
         "as_of": data["as_of"],
         "total_cny": data["assets"]["total_cny"],
         "progress_pct": data["assets"]["progress_pct"],
-        # 稳定币 / 人民币活钱 / 应急储备（2026-11-13 前两项、2026-12-03 第三项）：
+        # 稳定币 / 券商理财 / 人民币活钱 / 应急储备：
         # 都计入分子，逐日留档。稳定币按当日汇率折算，所以留档里能看出汇率带来的变动；
-        # 应急储备逐日增长 ¥0.2，留档后能对上它的累计值。
+        # 券商理财按日计提利息，留档后能对上它的累计值；应急储备逐日增长 ¥0.2。
         # 旧记录没有这些字段，读的时候要容忍缺失。
         "stablecoin_cny": (data["assets"].get("stablecoin") or {}).get("value_cny"),
+        "broker_wealth_cny": (data["assets"].get("broker_wealth") or {}).get(
+            "value_cny"
+        ),
         "cash_cny": (data["assets"].get("cash_cny") or {}).get("value_cny"),
         "emergency_reserve_cny": (data["assets"].get("emergency_reserve") or {}).get(
             "value_cny"
@@ -276,10 +279,13 @@ def is_material(
     cur_sc = ((data["assets"].get("stablecoin") or {}).get("total_units"))
     prev_cash = ((previous.get("assets") or {}).get("cash_cny") or {}).get("value_cny")
     cur_cash = ((data["assets"].get("cash_cny") or {}).get("value_cny"))
+    prev_bw = ((previous.get("assets") or {}).get("broker_wealth") or {}).get("value_cny")
+    cur_bw = ((data["assets"].get("broker_wealth") or {}).get("value_cny"))
     prev_em = ((previous.get("assets") or {}).get("emergency_reserve") or {}).get("value_cny")
     cur_em = ((data["assets"].get("emergency_reserve") or {}).get("value_cny"))
     for old, new, label in (
         (prev_sc, cur_sc, "稳定币数量"),
+        (prev_bw, cur_bw, "券商理财余额"),
         (prev_cash, cur_cash, "活钱余额"),
         (prev_em, cur_em, "应急储备余额"),
     ):
@@ -329,8 +335,10 @@ def main() -> int:
 
     sp500, ndx100, fallback_notes = apply_last_good(sp500, ndx100, previous)
 
-    # 手动报数的三项资产：零网络请求，按当日汇率折算后计入分子。
-    stablecoin, cash_cny, emergency_reserve = firemod.manual_assets(cfg, price)
+    # 手动报数的四项资产：零网络请求，按当日汇率折算后计入分子。
+    stablecoin, broker_wealth, cash_cny, emergency_reserve = firemod.manual_assets(
+        cfg, price
+    )
 
     print("→ 计算 FIRE 进度…")
     data = firemod.compute(
@@ -339,6 +347,7 @@ def main() -> int:
         sp500=sp500,
         ndx100=ndx100,
         stablecoin=stablecoin,
+        broker_wealth=broker_wealth,
         cash_cny=cash_cny,
         emergency_reserve=emergency_reserve,
         history=history,
@@ -355,6 +364,15 @@ def main() -> int:
         extra_warnings.append(
             f"应急储备已 {_em['accrued_days']} 天未重报（阈值 {_stale} 天）："
             "请核对小荷包实际余额并更新 config.yaml 的 emergency_reserve"
+        )
+
+    # 券商理财到期后计提会停在 term_days（不会继续替他生息），但账面值也就此冻结。
+    # 必须告警，否则看板会一直显示一笔已经到期、实际应该赎回或续投的钱。
+    _bw = data["assets"].get("broker_wealth") or {}
+    if _bw.get("matured"):
+        extra_warnings.append(
+            f"券商理财已到期（{_bw.get('maturity_date') or '—'}，本金 ¥{_bw.get('principal_cny', 0):,.2f}）："
+            "计提已停止，请赎回或续投后更新 config.yaml 的 broker_wealth"
         )
 
     # 兜底说明排在前面，并去重（同一告警可能从来源和兜底两处各来一次）
@@ -397,13 +415,26 @@ def main() -> int:
         print(f"  纳指100 = ¥{assets['ndx100']['value_cny']:,.2f}")
     sc = assets.get("stablecoin")
     if sc:
+        rate_txt = (
+            f"，分档加权年化 {sc['effective_rate'] * 100:.2f}%"
+            if sc.get("effective_rate") is not None
+            else ""
+        )
         print(
             f"  稳定币 = {sc['total_units']:,.0f} × {sc['usd_cny']:.4f} "
-            f"= ¥{sc['value_cny']:,.2f}"
+            f"= ¥{sc['value_cny']:,.2f}{rate_txt}"
         )
     cash = assets.get("cash_cny")
     if cash:
         print(f"  人民币活钱 = ¥{cash['value_cny']:,.2f}")
+    bw = assets.get("broker_wealth")
+    if bw:
+        print(
+            f"  券商理财 = ¥{bw['value_cny']:,.2f}"
+            f"（本金 ¥{bw['principal_cny']:,.2f} + 计提 ¥{bw['accrued_cny']:,.2f}，"
+            f"{bw['accrued_days']}/{bw['term_days']} 天，"
+            f"{bw['annual_rate'] * 100:g}% 约定年化）"
+        )
     em = assets.get("emergency_reserve")
     if em:
         print(

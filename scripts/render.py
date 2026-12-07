@@ -282,9 +282,11 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
     sp_share = sp500["value_cny"] / total * 100 if assets["total_cny"] else 0.0
     ndx_share = ndx100.get("value_cny", 0.0) / total * 100 if assets["total_cny"] else 0.0
     stable = assets.get("stablecoin") or {}
+    broker = assets.get("broker_wealth") or {}
     cash = assets.get("cash_cny") or {}
     emergency = assets.get("emergency_reserve") or {}
     stable_share = (stable.get("value_cny") or 0.0) / total * 100 if assets["total_cny"] else 0.0
+    broker_share = (broker.get("value_cny") or 0.0) / total * 100 if assets["total_cny"] else 0.0
     cash_share = (cash.get("value_cny") or 0.0) / total * 100 if assets["total_cny"] else 0.0
     emergency_share = (
         (emergency.get("value_cny") or 0.0) / total * 100 if assets["total_cny"] else 0.0
@@ -294,6 +296,11 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
         out.append(f"| 纳指100基金 | {money(ndx100['value_cny'], cfg)} | {ndx_share:.1f}% |")
     if stable.get("value_cny"):
         out.append(f"| 稳定币（USDT + USDC） | {money(stable['value_cny'], cfg)} | {stable_share:.1f}% |")
+    if broker.get("value_cny"):
+        out.append(
+            f"| 券商理财（银河 · 金自来 364 天） | {money(broker['value_cny'], cfg)} "
+            f"| {broker_share:.1f}% |"
+        )
     if cash.get("value_cny"):
         out.append(f"| 人民币活钱（余额宝） | {money(cash['value_cny'], cfg)} | {cash_share:.1f}% |")
     if emergency.get("value_cny"):
@@ -304,9 +311,9 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
     out.append(f"| **合计** | **{money(assets['total_cny'], cfg)}** | 100.0% |")
     out.append("")
     out.append(
-        "> 计入分子的是上面这几项：权益基金、稳定币、人民币活钱与应急储备。"
+        "> 计入分子的是上面这几项：权益基金、稳定币、券商理财、人民币活钱与应急储备。"
         "稳定币按实时 USD/CNY 折算，"
-        "所以汇率波动会真实改变完成度；三项手动资产的明细见下方折叠块。"
+        "所以汇率波动会真实改变完成度；四项手动资产的明细见下方折叠块。"
     )
     out.append("")
 
@@ -407,14 +414,25 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
             )
             out.append(">")
             er_cfg = cfg.get("expected_return") or {}
-            sc_base = float(er_cfg.get("stablecoin") or 0.0) * 100
-            sc_low = float(er_cfg.get("stablecoin_low") or 0.0) * 100
+            sc_asset = (assets.get("stablecoin") or {})
+            sc_base = (
+                float(sc_asset["effective_rate"])
+                if sc_asset.get("effective_rate") is not None
+                else float(er_cfg.get("stablecoin") or 0.0)
+            ) * 100
+            sc_low = (
+                float(sc_asset["effective_rate_low"])
+                if sc_asset.get("effective_rate_low") is not None
+                else float(er_cfg.get("stablecoin_low") or 0.0)
+            ) * 100
+            bw_base = float(er_cfg.get("broker_wealth") or 0.0) * 100
             cash_base = float(er_cfg.get("cash_cny") or 0.0) * 100
             out.append(
                 "> 这不再是线性外推：定投按天累加，已有持仓按年化复利。差距全部来自收益率假设——"
                 "权益类资产的「平均收益率」只是假设，真实路径先涨还是先跌会改变结果，上沿只能当参考。"
-                f"稳定币的 {sc_base:g}% 与活钱的 {cash_base:g}% 也都进了加权年化：前者是限额活动利率，"
-                f"悲观档按 {sc_low:g}% 记，所以区间下沿明显更慢。"
+                f"稳定币的 {sc_base:.2f}%（按分档利率与当前持仓加权）与活钱的 {cash_base:g}%、"
+                f"券商理财的 {bw_base:g}% 也都进了加权年化："
+                f"稳定币那部分是限额活动利率，悲观档按 {sc_low:g}% 记，所以区间下沿明显更慢。"
             )
             out.append(">")
             out.append(
@@ -459,7 +477,7 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
         f"<sub>数据源："
         f"[{cfg.sources.sp500.repo}](https://github.com/{cfg.sources.sp500.repo})（标普500 持仓）、"
         f"东方财富（纳指100 净值，份额固定）· "
-        f"稳定币与人民币活钱由本人手动报数 · "
+        f"稳定币、券商理财、活钱与应急储备由本人手动报数 · "
         f"汇率：{data['price']['fx_source']}</sub>"
     )
     out.append("")
@@ -499,9 +517,9 @@ def default_readme(
         )
     return f"""# FIRE-Progress
 
-> 我的 FIRE 进度看板。计入分子的资产：标普500基金、纳指100基金、稳定币、人民币活钱。
-> 标普500 持仓来自公开仓库，纳指100 净值来自东方财富的公开接口，
-> 稳定币与活钱由本人手动报数，稳定币按实时汇率折算。
+> 我的 FIRE 进度看板。计入分子的资产：标普500基金、纳指100基金、稳定币、券商理财、
+> 人民币活钱与应急储备。标普500 持仓来自公开仓库，纳指100 净值来自东方财富的公开接口，
+> 稳定币、券商理财、活钱与应急储备由本人手动报数，稳定币按实时汇率折算。
 > 由 GitHub Actions 每小时更新，不需要任何密钥。
 
 {block}
@@ -548,8 +566,8 @@ def default_readme(
 
 - **标普500基金**：QDII 净值通常 T+1 晚间披露，周末和节假日没有净值，
   看板可能连续 2~3 天没有新提交，属正常。
-- **稳定币 / 人民币活钱**：由本人手动报数，不是实时余额；活钱会因日常花销与
-  ¥20/天 定投小幅变化，不定期更新。
+- **稳定币 / 券商理财 / 人民币活钱**：由本人手动报数，不是实时余额；活钱会因日常花销与
+  ¥20/天 定投小幅变化，不定期更新。券商理财按约定年化逐日计提，到期停止计提并告警。
 
 ---
 

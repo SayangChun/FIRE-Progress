@@ -4,7 +4,7 @@
 
     FIRE 目标资产 = 组合需覆盖月开销 × 12 ÷ 提取率
     组合需覆盖    = 月开销 − 兼职净收入
-    当前资产      = 标普500基金市值 + 纳指100基金市值 + 稳定币 + 人民币活钱 + 应急储备
+    当前资产      = 标普500基金市值 + 纳指100基金市值 + 稳定币 + 券商理财 + 人民币活钱 + 应急储备
     完成度        = 当前资产 ÷ FIRE 目标资产
 
 「月开销」默认由 life_plan（FIRE 生活规划）逐项推导而来，
@@ -60,7 +60,9 @@ def passive_income(
     monthly_expense: float,
     ndx_value: float = 0.0,
     stablecoin_value: float = 0.0,
+    broker_value: float = 0.0,
     cash_value: float = 0.0,
+    return_spec: dict | None = None,
 ) -> dict | None:
     """按预期年化回报估算「每小时被动收入」。
 
@@ -74,8 +76,10 @@ def passive_income(
     所以结果里同时给出按提取率口径的那个数，供对照。
 
     口径全部来自 config.yaml 的 expected_return 段；缺失则返回 None（不猜默认值）。
+    `return_spec` 可由调用方覆盖一份（用于把稳定币的固定值换成按持仓分档算出的实际值），
+    不传就读配置——旧调用点的行为不变。
     """
-    spec = cfg.get("expected_return") or {}
+    spec = return_spec if return_spec is not None else (cfg.get("expected_return") or {})
     if spec.get("sp500") is None:
         return None
 
@@ -83,14 +87,16 @@ def passive_income(
     # 缺假设就跳过这一项，而不是拿 0 或别的资产的值凑——
     # 拿错值会让「每小时被动收入」凭空变化，而看板上看不出来。
     include_ndx = float(ndx_value) > 0 and spec.get("ndx100") is not None
-    # 手动维护的两项：只有实际持有、且配了回报假设时才纳入加权。
+    # 手动维护的几项（稳定币、券商理财、活钱）：只有实际持有、且配了回报假设时才纳入加权。
     include_stable = float(stablecoin_value) > 0 and spec.get("stablecoin") is not None
+    include_broker = float(broker_value) > 0 and spec.get("broker_wealth") is not None
     include_cash = float(cash_value) > 0 and spec.get("cash_cny") is not None
 
     total = (
         float(sp500_value)
         + (float(ndx_value) if include_ndx else 0.0)
         + (float(stablecoin_value) if include_stable else 0.0)
+        + (float(broker_value) if include_broker else 0.0)
         + (float(cash_value) if include_cash else 0.0)
     )
 
@@ -117,6 +123,17 @@ def passive_income(
                 spec.get("stablecoin"),
                 spec.get("stablecoin_low"),
                 spec.get("stablecoin_high"),
+            )
+        )
+    if include_broker:
+        specs.append(
+            (
+                "broker_wealth",
+                "券商理财",
+                broker_value,
+                spec.get("broker_wealth"),
+                spec.get("broker_wealth_low"),
+                spec.get("broker_wealth_high"),
             )
         )
     if include_cash:
@@ -232,19 +249,73 @@ def collect_warnings(*results: dict) -> list[str]:
     return warnings
 
 
+def _blended_yield(holdings: list[dict], tiers: list[dict]) -> tuple[float, float, float] | None:
+    """稳定币的分档加权年化，返回 (基准, 下沿, 上沿)。
+
+    **每个币种各自**从最低档开始算，超出部分进下一档——交易所的限额是按币种算的，
+    不是按账户总额算的。所以 USDT 503.42 与 USDC 502.07 各自有 500u 在最高档。
+
+    下沿取所有档位里的最低利率（活动结束 / 全部超出高息档），
+    上沿取最高档利率（全部落在最高档）。基准是当前持仓的真实加权值，
+    持仓变化时它自动跟着变——这也是它不写在 expected_return 里的原因。
+
+    配置写错（最后一档不是无上限）时直接报错：静默按 0% 算会让利率凭空变低，
+    而看板上只会显示一个偏小的数，看不出来是配置错了。
+    """
+    if not holdings or not tiers:
+        return None
+
+    # 有上限的档位按上限升序，无上限的兜底档排最后。
+    ordered = sorted(
+        (t for t in tiers if isinstance(t, dict)),
+        key=lambda t: (t.get("up_to_units") is None, float(t.get("up_to_units") or 0.0)),
+    )
+    if not ordered or ordered[-1].get("up_to_units") is not None:
+        raise ValueError(
+            "stablecoin.yield_tiers 最后一档必须是 up_to_units: null（无上限），"
+            "否则超出部分没有利率可用。"
+        )
+
+    total_units = 0.0
+    annual = 0.0
+    for item in holdings:
+        amount = float(item.get("amount") or 0.0)
+        if amount <= 0:
+            continue
+        total_units += amount
+        used = 0.0
+        left = amount
+        for tier in ordered:
+            cap = tier.get("up_to_units")
+            rate = float(tier.get("rate") or 0.0)
+            take = left if cap is None else max(min(left, float(cap) - used), 0.0)
+            annual += take * rate
+            used += take
+            left -= take
+            if left <= 0:
+                break
+
+    if total_units <= 0:
+        return None
+    rates = [float(t.get("rate") or 0.0) for t in ordered]
+    return annual / total_units, min(rates), max(rates)
+
+
 def manual_assets(
     cfg, price: dict, today: "date | None" = None
-) -> tuple[dict | None, dict | None, dict | None]:
-    """手动报数的三项资产，都**计入分子**：稳定币、人民币活钱与应急储备。
+) -> tuple[dict | None, dict | None, dict | None, dict | None]:
+    """手动报数的四项资产，都**计入分子**：稳定币、券商理财、人民币活钱与应急储备。
 
     - 稳定币：USDT / USDC 按 1:1 锚定 USD，用同一份实时汇率折成人民币。
       因此汇率波动会真实改变完成度——现金类资产也有了汇率敞口。
+      年化按 yield_tiers 分档加权（每个币种各自从第一档算起），不是写死的固定值。
+    - 券商理财：本金 + 按约定年化逐日计提的利息；到期后计提封顶并告警。
     - 人民币活钱：余额宝一类，本币计价，不涉汇率。**已剔除小荷包**。
     - 应急储备：支付宝小荷包，本币计价，余额按「快照 + 每日固定收益 × 天数」
       自动推算，不用每天手动改。它是垫付用的底钱，与活钱的差别在用途不在流动性。
 
-    三项都没有公开数据源，数量由本人手动更新。返回 (stablecoin, cash_cny,
-    emergency_reserve)，任一未启用就返回 None，调用方按 0 处理。
+    四项都没有公开数据源，数量由本人手动更新。返回 (stablecoin, broker_wealth,
+    cash_cny, emergency_reserve)，任一未启用就返回 None，调用方按 0 处理。
     """
     fx = float(price.get("usd_cny") or 0.0)
 
@@ -263,6 +334,7 @@ def manual_assets(
                 }
             )
         units = sum(r["amount"] for r in rows)
+        blended = _blended_yield(holdings, spec.get("yield_tiers") or [])
         stable = {
             "holdings": rows,
             "total_units": round(units, 2),
@@ -270,6 +342,54 @@ def manual_assets(
             "value_cny": round(units * fx, 2),
             "snapshot_date": spec.get("snapshot_date"),
             "note": spec.get("note"),
+            "included_in_assets": True,
+        }
+        if blended is not None:
+            stable["effective_rate"] = round(blended[0], 6)
+            stable["effective_rate_low"] = round(blended[1], 6)
+            stable["effective_rate_high"] = round(blended[2], 6)
+            stable["yield_tiers"] = [
+                {
+                    "up_to_units": t.get("up_to_units"),
+                    "rate": float(t.get("rate") or 0.0),
+                }
+                for t in (spec.get("yield_tiers") or [])
+                if isinstance(t, dict)
+            ]
+
+    broker = None
+    bspec = cfg.get("broker_wealth") or {}
+    if bspec.get("enabled", False):
+        principal = float(bspec.get("principal_cny") or 0.0)
+        rate = float(bspec.get("annual_rate") or 0.0)
+        term = int(bspec.get("term_days") or 0)
+        start = str(bspec.get("start_date") or "").strip()
+        today_d = today or _now().date()
+        held = 0
+        maturity = None
+        if start:
+            try:
+                held = max((today_d - date.fromisoformat(start)).days, 0)
+                if term > 0:
+                    maturity = (date.fromisoformat(start) + timedelta(days=term)).isoformat()
+            except ValueError:
+                held = 0
+        # 到期后停止计提：不再替一笔已经到期的钱生息。
+        accrued_days = min(held, term) if term > 0 else held
+        accrued = principal * rate * accrued_days / 365.0
+        broker = {
+            "label": str(bspec.get("label") or "券商理财"),
+            "value_cny": round(principal + accrued, 2),
+            "principal_cny": round(principal, 2),
+            "accrued_cny": round(accrued, 2),
+            "annual_rate": rate,
+            "accrued_days": accrued_days,
+            "held_days": held,
+            "term_days": term,
+            "start_date": start or None,
+            "maturity_date": maturity,
+            "matured": bool(term > 0 and held >= term),
+            "note": bspec.get("note"),
             "included_in_assets": True,
         }
 
@@ -310,7 +430,7 @@ def manual_assets(
             "note": espec.get("note"),
             "included_in_assets": True,
         }
-    return stable, cash, emergency
+    return stable, broker, cash, emergency
 
 
 def _days_to_target(
@@ -382,9 +502,13 @@ def projection(
         return {**base, "days_to_target": None, "eta": None, "reason": "定投额为 0，无法外推"}
 
     # 按当前市值权重加权预期年化，与「每小时被动收入」同口径。
-    # 四项资产都要列进权重字典：漏掉稳定币/活钱会让它们的市值参与增长、
+    # 四项基础资产都要列进权重字典：漏掉稳定币/活钱会让它们的市值参与增长、
     # 却不参与收益率加权，算出来的加权年化会凭空偏高。
+    # 券商理财只在真的持有时才进字典：没持有却留一个 0 权重的键，
+    # 会让旧快照与外推的 weights 多出一个没有意义的字段。
     values = {"sp500": 0.0, "ndx100": 0.0, "stablecoin": 0.0, "cash_cny": 0.0}
+    if float((assets or {}).get("broker_wealth") or 0.0) > 0:
+        values["broker_wealth"] = 0.0
     for key in values:
         values[key] = float((assets or {}).get(key) or 0.0)
     start = sum(values.values())
@@ -528,14 +652,15 @@ def allocation_split(
     stablecoin_value: float = 0.0,
     cash_value: float = 0.0,
     emergency_value: float = 0.0,
+    broker_value: float = 0.0,
 ) -> dict | None:
-    """五项资产的市值占比，用于展示配置失衡程度。
+    """六项资产的市值占比，用于展示配置失衡程度。
 
     ⚠️ 只读展示，**不改变分子构成**。加资产不能让目标变化（测试钉死）。
 
     ⚠️ `in_range` 只按**标普500**判断：纳指100 与标普相关性 0.9 以上，
-    都是美股成长敞口；稳定币和人民币活钱是现金等价物，不算权益敞口。
-    所以 `equity_pct` 才是「权益类占比」，不要把现金也算进去。
+    都是美股成长敞口；稳定币、券商理财和人民币活钱是固定收益/现金等价物，
+    不算权益敞口。所以 `equity_pct` 才是「权益类占比」，不要把固收也算进去。
     """
     spec = cfg.get("asset_allocation") or {}
     if not spec.get("enabled", False):
@@ -544,7 +669,7 @@ def allocation_split(
     total = (
         float(sp500_value) + float(ndx_value)
         + float(stablecoin_value) + float(cash_value)
-        + float(emergency_value)
+        + float(emergency_value) + float(broker_value)
     )
     if total <= 0:
         return None
@@ -558,11 +683,13 @@ def allocation_split(
     stable_pct = float(stablecoin_value) / total
     cash_pct = float(cash_value) / total
     emergency_pct = float(emergency_value) / total
+    broker_pct = float(broker_value) / total
 
     return {
         "sp500_pct": round(sp_pct, 4),
         "ndx100_pct": round(ndx_pct, 4),
         "stablecoin_pct": round(stable_pct, 4),
+        "broker_pct": round(broker_pct, 4),
         "cash_pct": round(cash_pct, 4),
         "emergency_pct": round(emergency_pct, 4),
         "equity_pct": round(sp_pct + ndx_pct, 4),
@@ -580,6 +707,7 @@ def compute(
     history: list[dict],
     ndx100: dict | None = None,
     stablecoin: dict | None = None,
+    broker_wealth: dict | None = None,
     cash_cny: dict | None = None,
     emergency_reserve: dict | None = None,
     as_of: str | None = None,
@@ -611,16 +739,20 @@ def compute(
     ndx_value = float(ndx100.get("market_value") or 0.0)
     ndx_invested = float(ndx100.get("invested") or 0.0)
 
-    # 手动维护的三项（2026-11-13 加入稳定币与活钱，2026-12-03 加入应急储备）：
-    # 由 update.py 用 manual_assets() 折算后传入。
+    # 手动维护的四项（2026-11-13 加入稳定币与活钱，2026-12-03 加入应急储备，
+    # 2026-12-07 加入券商理财）：由 update.py 用 manual_assets() 折算后传入。
     # 不传时按 0 处理，行为与加入前完全一致——旧调用点与历史快照不受影响。
     # ⚠️ 刻意不在 compute() 里读 config：那会让每次调用都悄悄多出这些资产，
     #    口径测试会失去意义，也没法复现「不传手动资产」的历史快照。
     stable_value = float((stablecoin or {}).get("value_cny") or 0.0)
+    broker_value = float((broker_wealth or {}).get("value_cny") or 0.0)
     cash_value = float((cash_cny or {}).get("value_cny") or 0.0)
     emergency_value = float((emergency_reserve or {}).get("value_cny") or 0.0)
 
-    total = sp500_value + ndx_value + stable_value + cash_value + emergency_value
+    total = (
+        sp500_value + ndx_value + stable_value + broker_value
+        + cash_value + emergency_value
+    )
     progress = total / target if target else 0.0
     remaining = max(target - total, 0.0)
 
@@ -695,21 +827,53 @@ def compute(
     ndx_basis = ndx_invested if ndx_invested > 0 else None
 
     # 稳定币、活钱与应急储备：现金等价物，按面值计入累计投入本金（不产生浮盈浮亏）。
+    # 券商理财按**本金**计入，逐日计提的利息算浮盈——那是真的在赚，只是还没到账。
     # ⚠️ 只统计当前仍持有的类别：市值归零的类别不再计入累计投入本金，
     #    所以累计投入本金会出现台阶——这是口径边界，不是亏损，见 CHANGELOG。
     stable_basis = stable_value if stable_value > 0 else None
+    broker_basis = (
+        float((broker_wealth or {}).get("principal_cny") or 0.0) or None
+    )
     cash_basis = cash_value if cash_value > 0 else None
     emergency_basis = emergency_value if emergency_value > 0 else None
 
     parts = [
         p
-        for p in (sp500_basis, ndx_basis, stable_basis, cash_basis, emergency_basis)
+        for p in (
+            sp500_basis, ndx_basis, stable_basis, broker_basis,
+            cash_basis, emergency_basis,
+        )
         if p is not None
     ]
     total_basis = sum(parts) if parts else None
 
     now = _now(cfg.automation.get("timezone", "Asia/Shanghai"))
     stamp = as_of or now.isoformat(timespec="seconds")
+
+    # 稳定币的基准年化不是配置里那个固定值，而是按分档利率与当前持仓加权算出来的
+    # （见 stablecoin.yield_tiers 与 _blended_yield）。manual_assets 把结果放在
+    # stablecoin.effective_rate；这里覆盖一份 expected_return 供被动收入与外推使用。
+    # 配置里的 stablecoin 三个值只在没配档位（或调用方直接传了一个裸 dict）时兜底。
+    er = dict(cfg.get("expected_return") or {})
+    _sc_base = (stablecoin or {}).get("effective_rate")
+    if _sc_base is not None:
+        er["stablecoin"] = float(_sc_base)
+        er["stablecoin_low"] = float(
+            (stablecoin or {}).get("effective_rate_low") or er.get("stablecoin_low") or 0.0
+        )
+        er["stablecoin_high"] = float(
+            (stablecoin or {}).get("effective_rate_high") or er.get("stablecoin_high") or 0.0
+        )
+
+    # 两项外推共用的资产市值字典：券商理财只在持有时才进（见 projection 里的说明）。
+    _asset_values = {
+        "sp500": sp500_value,
+        "ndx100": ndx_value,
+        "stablecoin": stable_value,
+        "cash_cny": cash_value,
+    }
+    if broker_value > 0:
+        _asset_values["broker_wealth"] = broker_value
 
     # 两条外推：主口径（兼职兜底）与全职情景。同一个 projection()，只换定投额。
     proj = None
@@ -718,13 +882,8 @@ def compute(
             remaining,
             price.get("usd_cny"),
             cfg.get("contribution"),
-            {
-                "sp500": sp500_value,
-                "ndx100": ndx_value,
-                "stablecoin": stable_value,
-                "cash_cny": cash_value,
-            },
-            cfg.get("expected_return"),
+            _asset_values,
+            er,
         )
 
     for _ft in (fulltime, fulltime_mudanjiang):
@@ -741,13 +900,8 @@ def compute(
                     remaining,
                     price.get("usd_cny"),
                     ft_contrib,
-                    {
-                        "sp500": sp500_value,
-                        "ndx100": ndx_value,
-                        "stablecoin": stable_value,
-                        "cash_cny": cash_value,
-                    },
-                    cfg.get("expected_return"),
+                    _asset_values,
+                    er,
                 )
 
     # --- 三个门槛 + 主进度（2026-11-05）---
@@ -811,8 +965,10 @@ def compute(
             sp500_value=sp500_value,
             ndx_value=ndx_value,
             stablecoin_value=stable_value,
+            broker_value=broker_value,
             cash_value=cash_value,
             monthly_expense=monthly,
+            return_spec=er,
         )
         if cfg.display.get("show_passive_income", True)
         else None
@@ -845,7 +1001,8 @@ def compute(
         "two_phase": two_phase(cfg, capital=total, annual_net_expense=net_monthly * 12),
         # 资产占比：只用于展示失衡程度，不改变分子构成
         "allocation": allocation_split(
-            cfg, sp500_value, ndx_value, stable_value, cash_value, emergency_value
+            cfg, sp500_value, ndx_value, stable_value, cash_value,
+            emergency_value, broker_value,
         ),
         "assets": {
             "total_cny": round(total, 2),
@@ -868,8 +1025,9 @@ def compute(
                 "latest_nav_date": ndx100.get("latest_nav_date"),
                 "funds": ndx100.get("funds", []),
             },
-            # 稳定币 / 人民币活钱 / 应急储备：计入分子的三项手动维护资产。
+            # 稳定币 / 券商理财 / 人民币活钱 / 应急储备：计入分子的四项手动维护资产。
             "stablecoin": stablecoin,
+            "broker_wealth": broker_wealth,
             "cash_cny": cash_cny,
             "emergency_reserve": emergency_reserve,
         },
@@ -877,6 +1035,9 @@ def compute(
             "sp500_cny": round(sp500_basis, 2),
             "ndx100_cny": round(ndx_basis, 2) if ndx_basis is not None else None,
             "stablecoin_cny": round(stable_basis, 2) if stable_basis is not None else None,
+            "broker_wealth_cny": (
+                round(broker_basis, 2) if broker_basis is not None else None
+            ),
             "cash_cny": round(cash_basis, 2) if cash_basis is not None else None,
             "emergency_reserve_cny": (
                 round(emergency_basis, 2) if emergency_basis is not None else None

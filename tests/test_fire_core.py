@@ -216,7 +216,7 @@ ok(
     str(base["assets"]["total_cny"]),
 )
 
-sc, cash, em = firemod.manual_assets(cfg, PRICE_MANUAL)
+sc, broker, cash, em = firemod.manual_assets(cfg, PRICE_MANUAL)
 ok("稳定币明细由配置生成", isinstance(sc, dict) and bool(sc.get("holdings")), str(sc))
 # 余额由本人不定期手动报数，别把某个具体金额钉死在测试里（每报一次数就要改测试）。
 # 断言「取的是配置里的数」才是这段的本意。
@@ -250,10 +250,12 @@ ok("被动收入把四项资产都纳入加权，权重和为 1",
 ok("被动收入市值之和 == 总资产",
    abs(sum(r["value_cny"] for r in pi["assets"]) - with_manual["assets"]["total_cny"]) < 0.02,
    str(pi["weighted_rate"]))
-ok("稳定币年化 7%（配置值）、下沿 2% 进入加权区间",
-   abs(cfg.expected_return.stablecoin - 0.07) < 1e-9
+ok("稳定币年化按分档利率加权（不是配置里的固定值）、下沿 2% 进入加权区间",
+   sc.get("effective_rate") is not None
    and abs(cfg.expected_return.stablecoin_low - 0.02) < 1e-9
-   and any(r["key"] == "stablecoin" and r["rate"] == 0.07 and r["rate_low"] == 0.02
+   and any(r["key"] == "stablecoin"
+           and abs(r["rate"] - sc["effective_rate"]) < 1e-9
+           and abs(r["rate_low"] - 0.02) < 1e-9
            for r in pi["assets"]),
    str([(r["key"], r["rate"], r["rate_low"]) for r in pi["assets"] if r["key"] == "stablecoin"]))
 ok("活钱年化 1% 进入加权",
@@ -275,12 +277,12 @@ _em_daily = float(_em_spec.get("daily_yield_cny") or 0.0)
 ok("应急储备由配置生成", isinstance(em, dict) and em.get("label"), str(em))
 ok("明确标记为计入分子", isinstance(em, dict) and em.get("included_in_assets") is True)
 
-_, _, em0 = firemod.manual_assets(cfg, PRICE_MANUAL, today=_em_snap)
+_, _, _, em0 = firemod.manual_assets(cfg, PRICE_MANUAL, today=_em_snap)
 ok("快照当天 == 配置余额（累计 0 天）",
    em0["accrued_days"] == 0 and abs(em0["value_cny"] - _em_base) < 0.01,
    str(em0))
 
-_, _, em30 = firemod.manual_assets(
+_, _, _, em30 = firemod.manual_assets(
     cfg, PRICE_MANUAL, today=_em_snap + timedelta(days=30)
 )
 ok("30 天后 == 余额 + 30 × 日收益",
@@ -289,7 +291,7 @@ ok("30 天后 == 余额 + 30 × 日收益",
 ok("累计额与天数对得上",
    em30["accrued_days"] == 30 and abs(em30["accrued_cny"] - _em_daily * 30) < 0.01)
 
-_, _, em_past = firemod.manual_assets(
+_, _, _, em_past = firemod.manual_assets(
     cfg, PRICE_MANUAL, today=_em_snap - timedelta(days=5)
 )
 ok("快照写在未来时不反向扣钱（按 0 天算）",
@@ -316,9 +318,89 @@ ok("累计本金含应急储备",
    str(with_em["cost_basis"]["total_cny"]))
 ok("资产占比五项合计为 1",
    abs(sum(with_em["allocation"][k] for k in (
-       "sp500_pct", "ndx100_pct", "stablecoin_pct", "cash_pct", "emergency_pct"
+       "sp500_pct", "ndx100_pct", "stablecoin_pct", "broker_pct",
+       "cash_pct", "emergency_pct"
    )) - 1.0) < 1e-3,
    str(with_em["allocation"]))
+
+print()
+print("券商理财：本金 + 按约定年化逐日计提，到期停止计提")
+_bw_spec = cfg.get("broker_wealth") or {}
+_bw_start = date.fromisoformat(str(_bw_spec.get("start_date")))
+_bw_principal = float(_bw_spec.get("principal_cny") or 0.0)
+_bw_rate = float(_bw_spec.get("annual_rate") or 0.0)
+_bw_term = int(_bw_spec.get("term_days") or 0)
+ok("券商理财由配置生成", isinstance(broker, dict) and broker.get("label"), str(broker))
+ok("起息当天 == 本金（累计 0 天）",
+   broker["accrued_days"] == 0 and abs(broker["value_cny"] - _bw_principal) < 0.01,
+   str(broker["value_cny"]))
+ok("明确标记为计入分子", broker.get("included_in_assets") is True)
+ok("到期日 = 起息日 + 期限",
+   broker.get("maturity_date") == (_bw_start + timedelta(days=_bw_term)).isoformat(),
+   str(broker.get("maturity_date")))
+
+_, bw30, _, _ = firemod.manual_assets(cfg, PRICE_MANUAL, today=_bw_start + timedelta(days=30))
+ok("30 天后 == 本金 + 本金 × 年化 × 30/365",
+   abs(bw30["value_cny"] - (_bw_principal * (1 + _bw_rate * 30 / 365))) < 0.01,
+   f'{bw30["value_cny"]} vs {_bw_principal * (1 + _bw_rate * 30 / 365):.2f}')
+
+_, bw_late, _, _ = firemod.manual_assets(
+    cfg, PRICE_MANUAL, today=_bw_start + timedelta(days=_bw_term + 90)
+)
+ok("到期后停止计提（不再替已到期的钱生息）",
+   bw_late["matured"] is True
+   and bw_late["accrued_days"] == _bw_term
+   and abs(bw_late["value_cny"] - _bw_principal * (1 + _bw_rate * _bw_term / 365)) < 0.01,
+   f'{bw_late["value_cny"]} / {bw_late["accrued_days"]} 天 / matured={bw_late["matured"]}')
+
+with_bw = firemod.compute(
+    cfg, price=PRICE_MANUAL, sp500=SP500, ndx100=NDX,
+    stablecoin=sc, broker_wealth=broker, cash_cny=cash, emergency_reserve=em0, history=[],
+)
+ok("券商理财计入分子",
+   abs(with_bw["assets"]["total_cny"] - (expect_total + _em_base + _bw_principal)) < 0.01,
+   f'{with_bw["assets"]["total_cny"]} vs {expect_total + _em_base + _bw_principal:.2f}')
+ok("加券商理财不改变 FIRE 目标（钉死的不变量）",
+   abs(with_bw["fire"]["target_cny"] - TARGET) < 0.01)
+ok("券商理财按本金计入成本，计提利息算浮盈",
+   abs(with_bw["cost_basis"]["total_cny"]
+       - (600.0 + 4177.22 + sc["value_cny"] + _bw_principal + cash["value_cny"] + _em_base)) < 0.01,
+   str(with_bw["cost_basis"]["total_cny"]))
+ok("券商理财 4% 进入被动收入加权（三档同值）",
+   any(r["key"] == "broker_wealth" and r["rate"] == 0.04 and r["rate_low"] == 0.04
+       and r["rate_high"] == 0.04 for r in with_bw["passive_income"]["assets"]),
+   str([(r["key"], r["rate"], r["rate_low"], r["rate_high"])
+        for r in with_bw["passive_income"]["assets"]]))
+ok("券商理财进入外推权重",
+   "broker_wealth" in (with_bw["projection"] or {}).get("weights", {}),
+   str((with_bw["projection"] or {}).get("weights")))
+ok("资产占比六项合计为 1",
+   abs(sum(with_bw["allocation"][k] for k in (
+       "sp500_pct", "ndx100_pct", "stablecoin_pct", "broker_pct",
+       "cash_pct", "emergency_pct"
+   )) - 1.0) < 1e-3,
+   str(with_bw["allocation"]))
+
+print()
+print("稳定币分档利率：每个币种各自从第一档算起")
+from scripts.fire import _blended_yield  # noqa: E402
+
+_tiers = [{"up_to_units": 500, "rate": 0.10}, {"up_to_units": None, "rate": 0.02}]
+ok("全部在高息档内 -> 加权 == 最高档",
+   abs(_blended_yield([{"amount": 300}, {"amount": 200}], _tiers)[0] - 0.10) < 1e-12,
+   str(_blended_yield([{"amount": 300}, {"amount": 200}], _tiers)))
+ok("超出部分按下一档算（每币独立：600 的 500 走 10%、100 走 2%；400 全走 10%）",
+   abs(_blended_yield([{"amount": 600}, {"amount": 400}], _tiers)[0] - 0.092) < 1e-12,
+   str(_blended_yield([{"amount": 600}, {"amount": 400}], _tiers)))
+ok("下沿/上沿取最低/最高档利率",
+   abs(_blended_yield([{"amount": 600}], _tiers)[1] - 0.02) < 1e-12
+   and abs(_blended_yield([{"amount": 600}], _tiers)[2] - 0.10) < 1e-12)
+_raised = False
+try:
+    _blended_yield([{"amount": 900}], [{"up_to_units": 500, "rate": 0.10}])
+except ValueError:
+    _raised = True
+ok("最后一档缺 up_to_units: null 时直接报错（不静默按 0% 算）", _raised)
 
 print()
 if failures:

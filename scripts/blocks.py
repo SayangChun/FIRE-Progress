@@ -166,32 +166,35 @@ def _life_plan_block(data: dict, cfg) -> str:
 
 
 def _stablecoin_block(data: dict, cfg) -> str:
-    """手动维护资产明细：稳定币（USD 计价）+ 人民币活钱 + 应急储备，都计入分子。
+    """手动维护资产明细：稳定币（USD 计价）+ 券商理财 + 人民币活钱 + 应急储备，都计入分子。
 
     边界必须跟着数字一起出现：
       1. 稳定币以美元计价，按实时汇率折人民币——汇率波动会真实改变完成度；
-      2. 活动年化不是长期保证收益，基准与区间下沿都写在 config 的 expected_return 段；
-      3. 三项都由本人手动报数，不是实时余额；应急储备按每日固定收益自动推算。
+      2. 活动年化不是长期保证收益，基准按分档利率与当前持仓加权算出，
+         下沿是活动结束后的保守假设；
+      3. 券商理财按约定年化逐日计提，**计提不等于到账**，且不是存款、没有存款保险；
+      4. 四项都由本人手动报数，不是实时余额；应急储备与券商理财按日推算。
     """
     assets = data.get("assets") or {}
     sc = assets.get("stablecoin")
+    broker = assets.get("broker_wealth")
     cash = assets.get("cash_cny")
     emergency = assets.get("emergency_reserve")
-    if not sc and not cash and not emergency:
+    if not sc and not broker and not cash and not emergency:
         return ""
 
     out: list[str] = []
     out.append("<details>")
     out.append(
-        "<summary>手动维护资产明细 · 稳定币、活钱与应急储备（均计入分子）</summary>"
+        "<summary>手动维护资产明细 · 稳定币、券商理财、活钱与应急储备（均计入分子）</summary>"
     )
     out.append("")
     if sc:
         out.append("| 币种 | 数量 | 折人民币 |")
         out.append("| --- | ---: | ---: |")
         for row in sc["holdings"]:
-            # 数量保留 2 位小数：手动报数可能带零头（如 1306.17 / 769.8），
-            # 取整到个位会把「769.8 显示成 770」，账面就不是实际持仓了。
+            # 数量保留 2 位小数：手动报数可能带零头（如 503.42 / 502.07），
+            # 取整到个位会把「502.07 显示成 502」，账面就不是实际持仓了。
             out.append(
                 f"| {row['asset']} | {row['amount']:,.2f} | {money(row['value_cny'], cfg)} |"
             )
@@ -204,6 +207,22 @@ def _stablecoin_block(data: dict, cfg) -> str:
             f"按 USD/CNY = {sc['usd_cny']:.4f} 折算（USDT / USDC 按 1:1 锚定美元，"
             f"未计脱锚与买卖价差；快照 {sc.get('snapshot_date') or '—'}，手动报数）。"
             "**汇率变动会真实改变完成度**，这是它和其他资产最大的不同。"
+        )
+        out.append("")
+    if broker:
+        out.append(
+            f"{broker['label']}：**{money(broker['value_cny'], cfg)}**"
+            f"＝本金 {money(broker['principal_cny'], cfg)}"
+            f"＋按约定年化 {broker['annual_rate'] * 100:g}% 计提 "
+            f"{money(broker['accrued_cny'], cfg)}"
+            f"（持有 {broker['accrued_days']}/{broker['term_days']} 天，"
+            f"{broker.get('maturity_date') or '—'} 到期）。"
+        )
+        out.append("")
+        out.append(
+            "> 券商理财按日计提利息，比「到期才跳一笔」更接近事实；但**计提只改账面值、"
+            "不代表已到账**，提前赎回可能拿不到全部利息。到期后计提自动停止并触发告警。"
+            "⚠️ 它不是存款：没有存款保险，兑付取决于发行方，信用风险没有进模型。"
         )
         out.append("")
     if cash:
@@ -227,32 +246,54 @@ def _stablecoin_block(data: dict, cfg) -> str:
         )
         out.append("")
     er_cfg = cfg.get("expected_return") or {}
-    sc_base = float(er_cfg.get("stablecoin") or 0.0) * 100
-    sc_low = float(er_cfg.get("stablecoin_low") or 0.0) * 100
-    sc_high = float(er_cfg.get("stablecoin_high") or 0.0) * 100
+    # 稳定币的基准年化由分档利率按当前持仓加权算出（见 fire._blended_yield），
+    # 配置里的值只是没配档位时的兜底——所以优先读 data 里的实际值。
+    sc_base = (
+        float(sc["effective_rate"])
+        if sc and sc.get("effective_rate") is not None
+        else float(er_cfg.get("stablecoin") or 0.0)
+    ) * 100
+    sc_low = (
+        float(sc["effective_rate_low"])
+        if sc and sc.get("effective_rate_low") is not None
+        else float(er_cfg.get("stablecoin_low") or 0.0)
+    ) * 100
+    sc_high = (
+        float(sc["effective_rate_high"])
+        if sc and sc.get("effective_rate_high") is not None
+        else float(er_cfg.get("stablecoin_high") or 0.0)
+    ) * 100
     cash_base = float(er_cfg.get("cash_cny") or 0.0) * 100
     cash_low = float(er_cfg.get("cash_cny_low") or 0.0) * 100
     cash_high = float(er_cfg.get("cash_cny_high") or 0.0) * 100
+    bw_rate = float(er_cfg.get("broker_wealth") or 0.0) * 100
     out.append(
-        f"> 稳定币放在交易所活期理财，限额活动年化按 **{sc_base:g}%** 记，"
-        f"区间 {sc_low:g}–{sc_high:g}%：只覆盖限额内部分，限额会变、活动会结束，"
+        f"> 稳定币放在交易所活期理财，按分档利率**按当前持仓加权**算，"
+        f"实际年化 **{sc_base:.2f}%**，区间 {sc_low:g}–{sc_high:g}%："
+        "每个币种前 500u 走 10% 固定年化、超出部分约 2%，"
+        f"所以持仓一旦跨过 500u/币，混合年化会往下走；"
         f"下沿 {sc_low:g}% 是活动结束后的保守假设。"
+        f"券商理财按约定年化 **{bw_rate:g}%** 计提（合同条款，不是市场假设）。"
         f"人民币活钱按 **{cash_base:g}%** 保守取值（区间 {cash_low:g}–{cash_high:g}%）。"
     )
     out.append(">")
     out.append(
-        "> 三笔钱都**计入分子**：已进上面的资产构成表、三个门槛、完成度与达成年限外推。"
-        "稳定币与活钱还参与「每小时被动收入」的加权年化；应急储备不参与——"
+        "> 四笔钱都**计入分子**：已进上面的资产构成表、三个门槛、完成度与达成年限外推。"
+        "稳定币、券商理财与活钱还参与「每小时被动收入」的加权年化；应急储备不参与——"
         "它是垫付金，不按投资收益率假设去推算收益，只按每天 ¥0.2 的实际利息增长。"
-        "它们可随时变现，用于在标普500 显著回撤时场内加仓或场外申购额度放开时大额申购；"
-        "真买入标普500 时只是分子内部换形式，进度不会因此跳升。"
+        "它们可随时变现（券商理财须等到期），用于在标普500 显著回撤时场内加仓或"
+        "场外申购额度放开时大额申购；真买入标普500 时只是分子内部换形式，进度不会因此跳升。"
     )
     out.append(">")
     out.append(
         "> 标普500 每日 ¥20 定投从人民币活钱里扣，属分子内部划转；"
         "活钱余额由本人不定期更新，所以短期看板读数会略滞后于实际扣款。"
     )
-    notes = [sc.get("note") if sc else None, cash.get("note") if cash else None]
+    notes = [
+        sc.get("note") if sc else None,
+        broker.get("note") if broker else None,
+        cash.get("note") if cash else None,
+    ]
     for n in notes:
         if n:
             out.append(">")
@@ -290,7 +331,7 @@ def _passive_income_block(data: dict, cfg) -> str:
     for row in shown:
         out.append(
             f"| {row['label']} | {money(row['value_cny'], cfg)} | "
-            f"{row['weight'] * 100:.1f}% | {row['rate'] * 100:.1f}% | "
+            f"{row['weight'] * 100:.1f}% | {row['rate'] * 100:.2f}% | "
             f"{money(row['hourly_cny'], cfg, decimals=3)} |"
         )
     out.append(
@@ -332,6 +373,19 @@ def _passive_income_block(data: dict, cfg) -> str:
             why = (
                 f"因为 **{top['weight'] * 100:.0f}% 的仓位压在{top['label']}上**，"
                 "这个数字的软肋是权重，不是回报率。"
+            )
+        elif top and top["key"] == "broker_wealth":
+            sc_row = next((r for r in shown if r["key"] == "stablecoin"), None)
+            sc_txt = (
+                f"稳定币那 {sc_row['weight'] * 100:.0f}% 的活动利率（{sc_row['rate'] * 100:.2f}%）"
+                f"一旦结束就掉到 {sc_row['rate_low'] * 100:g}%"
+                if sc_row and sc_row.get("rate_low") is not None
+                else "稳定币那部分的活动利率一旦结束就会掉下来"
+            )
+            why = (
+                f"因为 **{top['weight'] * 100:.0f}% 的仓位压在{top['label']}上**，"
+                f"它的 {top['rate'] * 100:g}% 是合同条款、三档同值，本身不会摆；"
+                f"区间宽度主要来自{sc_txt}——那不是市场波动，是活动存废。"
             )
         elif top and top["key"] == "stablecoin":
             er_cfg = cfg.get("expected_return") or {}

@@ -28,6 +28,7 @@ ASSET_LABELS = {
     "sp500": "标普500基金",
     "ndx100": "纳指100基金",
     "stablecoin": "稳定币",
+    "broker_wealth": "券商理财",
     "cash_cny": "人民币活钱",
     "emergency_reserve": "应急储备（小荷包）",
 }
@@ -772,12 +773,13 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
         f"<td class='num'>100.0%</td></tr>"
     )
 
-    # ---- 手动维护资产明细（稳定币 / 活钱 / 应急储备）
+    # ---- 手动维护资产明细（稳定币 / 券商理财 / 活钱 / 应急储备）
     sc = assets.get("stablecoin") or {}
+    broker = assets.get("broker_wealth") or {}
     cash = assets.get("cash_cny") or {}
     emergency = assets.get("emergency_reserve") or {}
     cash_html = ""
-    if sc or cash or emergency:
+    if sc or broker or cash or emergency:
         detail = []
         if sc:
             for h in sc.get("holdings", []):
@@ -785,6 +787,12 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
                     f"<tr><td>{h['asset']}</td><td class='num'>{h['amount']:,.0f}</td>"
                     f"<td class='num'>{money(h['value_cny'], cfg)}</td></tr>"
                 )
+        if broker.get("value_cny") is not None:
+            detail.append(
+                f"<tr><td>{broker.get('label') or '券商理财'}</td>"
+                f"<td class='num'>{broker.get('annual_rate', 0) * 100:g}%</td>"
+                f"<td class='num'>{money(broker['value_cny'], cfg)}</td></tr>"
+            )
         if cash.get("value_cny") is not None:
             detail.append(
                 f"<tr><td>人民币活钱（余额宝）</td><td class='num'>—</td>"
@@ -797,15 +805,36 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
                 f"<td class='num'>{money(emergency['value_cny'], cfg)}</td></tr>"
             )
         er_cfg = cfg.get("expected_return") or {}
-        sc_base = float(er_cfg.get("stablecoin") or 0.0) * 100
-        sc_low = float(er_cfg.get("stablecoin_low") or 0.0) * 100
-        sc_high = float(er_cfg.get("stablecoin_high") or 0.0) * 100
+        sc_base = (
+            float(sc["effective_rate"])
+            if sc.get("effective_rate") is not None
+            else float(er_cfg.get("stablecoin") or 0.0)
+        ) * 100
+        sc_low = (
+            float(sc["effective_rate_low"])
+            if sc.get("effective_rate_low") is not None
+            else float(er_cfg.get("stablecoin_low") or 0.0)
+        ) * 100
+        sc_high = (
+            float(sc["effective_rate_high"])
+            if sc.get("effective_rate_high") is not None
+            else float(er_cfg.get("stablecoin_high") or 0.0)
+        ) * 100
+        bw_base = float(er_cfg.get("broker_wealth") or 0.0) * 100
         cash_base = float(er_cfg.get("cash_cny") or 0.0) * 100
         rate_note = ""
         if sc:
             rate_note = (
                 f"稳定币按 USD/CNY {sc['usd_cny']:.4f} 折算，汇率变动会改变完成度；"
-                f"交易所限额活动年化按 {sc_base:g}% 记（区间 {sc_low:g}–{sc_high:g}%），活动结束即为下沿。"
+                f"交易所分档年化按当前持仓加权为 {sc_base:.2f}%（区间 {sc_low:g}–{sc_high:g}%），"
+                f"活动结束即为下沿。"
+            )
+        if broker.get("value_cny") is not None:
+            rate_note += (
+                f"券商理财按约定年化 {bw_base:g}% 逐日计提（本金 "
+                f"{money(broker.get('principal_cny'), cfg)}，"
+                f"{broker.get('accrued_days', 0)}/{broker.get('term_days', 0)} 天，"
+                f"{broker.get('maturity_date') or '—'} 到期）；计提不等于到账，也不是存款。"
             )
         cash_html = f"""
       <h2>手动维护资产明细</h2>
@@ -816,7 +845,7 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
       <p class="note">{rate_note}人民币活钱按 {cash_base:g}% 保守取值。
       应急储备按每天 ¥{emergency.get('daily_yield_cny', 0):g} 自动推算余额（快照
       {emergency.get('snapshot_date') or '—'}，已累计 {emergency.get('accrued_days', 0)} 天），
-      不参与加权年化。三项都计入分子，由本人手动报数。</p>
+      不参与加权年化。四项都计入分子，由本人手动报数。</p>
     """
 
     # ---- 投入与盈亏
