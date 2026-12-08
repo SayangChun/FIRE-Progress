@@ -216,7 +216,17 @@ ok(
     str(base["assets"]["total_cny"]),
 )
 
-sc, broker, cash, em = firemod.manual_assets(cfg, PRICE_MANUAL)
+# ⚠️ 必须钉住 today：券商理财与应急储备都是「快照/起息 + 按天计提」，
+#    不钉日期，断言就会随真实时间每天漂移。2026-12-08 就是这样红了一次——
+#    起息日当天 accrued_days=0 通过，第二天起累计 1 天，断言永久失败。
+#    所有 manual_assets 调用都显式传 today，由 tests/test_time_independence.py 守着。
+_bw_spec = cfg.get("broker_wealth") or {}
+_bw_start = date.fromisoformat(str(_bw_spec.get("start_date")))
+_bw_principal = float(_bw_spec.get("principal_cny") or 0.0)
+_bw_rate = float(_bw_spec.get("annual_rate") or 0.0)
+_bw_term = int(_bw_spec.get("term_days") or 0)
+
+sc, broker, cash, em = firemod.manual_assets(cfg, PRICE_MANUAL, today=_bw_start)
 ok("稳定币明细由配置生成", isinstance(sc, dict) and bool(sc.get("holdings")), str(sc))
 # 余额由本人不定期手动报数，别把某个具体金额钉死在测试里（每报一次数就要改测试）。
 # 断言「取的是配置里的数」才是这段的本意。
@@ -325,11 +335,6 @@ ok("资产占比五项合计为 1",
 
 print()
 print("券商理财：本金 + 按约定年化逐日计提，到期停止计提")
-_bw_spec = cfg.get("broker_wealth") or {}
-_bw_start = date.fromisoformat(str(_bw_spec.get("start_date")))
-_bw_principal = float(_bw_spec.get("principal_cny") or 0.0)
-_bw_rate = float(_bw_spec.get("annual_rate") or 0.0)
-_bw_term = int(_bw_spec.get("term_days") or 0)
 ok("券商理财由配置生成", isinstance(broker, dict) and broker.get("label"), str(broker))
 ok("起息当天 == 本金（累计 0 天）",
    broker["accrued_days"] == 0 and abs(broker["value_cny"] - _bw_principal) < 0.01,
@@ -358,8 +363,8 @@ with_bw = firemod.compute(
     stablecoin=sc, broker_wealth=broker, cash_cny=cash, emergency_reserve=em0, history=[],
 )
 ok("券商理财计入分子",
-   abs(with_bw["assets"]["total_cny"] - (expect_total + _em_base + _bw_principal)) < 0.01,
-   f'{with_bw["assets"]["total_cny"]} vs {expect_total + _em_base + _bw_principal:.2f}')
+   abs(with_bw["assets"]["total_cny"] - (expect_total + _em_base + broker["value_cny"])) < 0.01,
+   f'{with_bw["assets"]["total_cny"]} vs {expect_total + _em_base + broker["value_cny"]:.2f}')
 ok("加券商理财不改变 FIRE 目标（钉死的不变量）",
    abs(with_bw["fire"]["target_cny"] - TARGET) < 0.01)
 ok("券商理财按本金计入成本，计提利息算浮盈",

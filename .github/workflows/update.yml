@@ -49,6 +49,10 @@ jobs:
         run: python tests/test_labor_income.py
       - name: 分子口径回归测试
         run: python tests/test_fire_core.py
+      # 测试若读了真实时钟，就会在某个特定日期之后永久失败
+      # （2026-12-08 起息计提漂移就是这么红的）。这条静态扫一遍，钉死不许读。
+      - name: 测试时间独立性检查
+        run: python tests/test_time_independence.py
       - name: 被动收入口径回归测试
         run: python tests/test_passive_income.py
       - name: 两段式口径回归测试

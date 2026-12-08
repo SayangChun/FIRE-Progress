@@ -184,7 +184,17 @@ import contextlib  # noqa: E402
 import io  # noqa: E402
 
 with contextlib.redirect_stdout(io.StringIO()):
-    import test_fire_core as T  # noqa: E402
+    try:
+        import test_fire_core as T  # noqa: E402
+    except SystemExit as exc:
+        # test_fire_core 是脚本式测试，断言失败会 sys.exit(1)。
+        # 直接 import 会把 SystemExit 透传出去，本测试被静默杀掉、
+        # 一句日志都不留（CI 上看着像「莫名失败」）。这里补一句人话再抛。
+        print(
+            f"\n[依赖失败] test_fire_core.py 自身有断言失败（exit {exc.code}），"
+            "本测试复用了它的样例数据，无法继续。先修 test_fire_core。"
+        )
+        raise
 
 PRICE = dict(T.PRICE)
 PRICE.setdefault("fx_source", "er-api")

@@ -2098,6 +2098,55 @@ OKX 剩 **503.42 USDT + 502.07 USDC**，两边各自「前 500u 走 10% 固定�
 - **结论方向全部不变**：出发门槛下沿仍够（¥9.8 万 > ¥54,113）、上沿仍不够（< ¥108,226）；
   3 天方案仍要赌、4 天方案仍永续。
 
+## 2026-12-08：修复 Actions 失败（测试读了真实时钟）
+
+本人反馈：Actions 运行 `47946299763` 失败，要求修复并保证之后不再出现。
+
+### 现象
+
+- run 414（2026-12-08 07:38 北京时间，定时触发）在 `verify` 的第 9 步
+  「分子口径回归测试」（`python tests/test_fire_core.py`）失败，`update` 作业被跳过，
+  README 与数据停在 12-07。
+- 失败两条：`起息当天 == 本金（累计 0 天）` 实际得到 ¥10,001.10；
+  `券商理财计入分子` 差 ¥1.10。前一天 run 413 同样的代码是绿的。
+
+### 根因
+
+- `tests/test_fire_core.py` 里 `manual_assets(cfg, PRICE_MANUAL)` 没传 `today`，
+  取的是真实当天。券商理财 2026-12-07 起息、按日计提，
+  **起息当天 `accrued_days = 0`，所以断言成立；第二天起累计 1 天，断言此后每天都会失败**。
+- 计算代码一行没错，错的是测试：它把「起息当天」这件事写成了依赖真实时钟的假设。
+  这是一颗定时炸弹，不是回归——同一份代码在 12-07 通过、12-08 起永久失败。
+- 连带：`tests/test_departure_fulltime.py` 用 `import test_fire_core as T` 复用样例数据，
+  脚本式测试失败时 `sys.exit(1)` 的 `SystemExit` 会原样透传，把它静默杀掉、
+  一句日志都不留（CI 上看起来像「莫名失败」）。
+
+### 修复
+
+- `tests/test_fire_core.py`：把券商理财的 `start_date` / 本金 / 年化 / 期限解析提到调用之前，
+  改为 `manual_assets(..., today=_bw_start)`；`券商理财计入分子` 改用 `broker["value_cny"]`
+  而不是硬写本金，避免再对计提状态做隐含假设。
+- 新增 `tests/test_time_independence.py`（17 项）：用 AST 静态扫描 `tests/` 下全部脚本，
+  禁止两种写法——`manual_assets()` 不显式传 `today`、直接读真实时钟
+  （`date.today()` / `datetime.now()` / `firemod._now()` 等）；并用一段合成坏代码
+  **反过来验证扫描器真能抓到违规**（扫描器自己写错会静默放行，那比没有更糟）。
+- `tests/test_departure_fulltime.py`：`import test_fire_core` 外面接住 `SystemExit`，
+  打印「依赖失败，先修 test_fire_core」再抛，不再静默死掉。
+- `.github/workflows/update.yml`：`verify` 在分子口径之后加一步「测试时间独立性检查」。
+
+### 验证
+
+- 11 支回归测试全绿（`tests/test_*.py` 逐个跑，逐项断言 403 项）。
+- **时间旅行验证**：把 `scripts.fire._now()` 钉到 2031-06-01（券商理财早已到期、计提封顶），
+  重跑 `test_fire_core` / `test_departure_fulltime` / `test_assets_curve` / `test_commit_gate`，
+  仍全绿——证明这套断言与真实时钟无关，不是「把日期改到今天刚好通过」。
+
+### 边界
+
+- 只改测试与 CI 配置，`scripts/` 与 `config.yaml` 未动：**FIRE 目标 ¥180,837.21、
+  月开销 ¥1,371、兼职净 ¥723 等一律不变**，`data/` 也没有任何数字变化。
+- 券商理财 2027-12-06 到期后计提停止并告警，是设计内行为，不抛错、不影响 workflow。
+
 ---
 
 *整理于 2026-11-06：把散落在 6 份文档 + config.yaml 注释 + 渲染层文案中的更新记录集中到本文件。*
