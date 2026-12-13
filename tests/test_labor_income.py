@@ -214,15 +214,15 @@ ok(
     str(base_full),
 )
 # 改兼职时薪只影响咖啡师 FIRE，不该动完全 FIRE —— 这是「完全不工作」的定义。
-rich = variant(**{"fire.labor_income.hourly_wage": 18})
+rich = variant(**{"fire.labor_income.hourly_wage": 24})
 _, rich_plan = lifeplan_mod.resolve_monthly(rich)
 ok(
-    "兼职时薪翻倍 -> 完全 FIRE 门槛不变",
+    "兼职时薪上调 -> 完全 FIRE 门槛不变",
     abs(rich_plan["full_fire_target_cny"] - base_full) < 0.01,
     f'{rich_plan["full_fire_target_cny"]} vs {base_full}',
 )
 ok(
-    "兼职时薪翻倍 -> 咖啡师 FIRE 门槛下降",
+    "兼职时薪上调 -> 咖啡师 FIRE 门槛下降",
     rich_plan["target_cny"] < plan["target_cny"],
     f'{rich_plan["target_cny"]} vs {plan["target_cny"]}',
 )

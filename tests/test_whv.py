@@ -29,9 +29,9 @@ cfg = cfgmod.load()
 # 测试基准：2026-12-07 的真实总资产。改这个数要连带改下面钉死的金额。
 ASSETS = 29274.96
 # 三个门槛（与 fire.py 算出来的当前值一致）
-COFFEE = 180837.21
-FULL = 382604.65
-DEPARTURE = {"low_cny": 54113.0, "high_cny": 108226.0}
+COFFEE = 89023.26
+FULL = 377860.47
+DEPARTURE = {"low_cny": 54062.0, "high_cny": 108124.0}
 TH = {"coffee_cny": COFFEE, "full_cny": FULL}
 
 failures: list[str] = []
@@ -132,8 +132,8 @@ ok(
 )
 au_cons = next(s for s in rows_of(est, "australia", 36) if s["key"] == "conservative")
 ok(
-    "澳洲三年保守档 = ¥138,454.56 -> 不达咖啡师线（下沿不是保底）",
-    abs(au_cons["total_cny"] - 138454.56) < 0.02 and au_cons["reaches"] is None,
+    "澳洲三年保守档 = ¥138,454.56 -> 已过咖啡师线（玉溪门槛降低）",
+    abs(au_cons["total_cny"] - 138454.56) < 0.02 and au_cons["reaches"] == "coffee",
     f"{au_cons['total_cny']} / {au_cons['reaches']}",
 )
 au_opt = next(s for s in rows_of(est, "australia", 36) if s["key"] == "optimistic")
@@ -155,7 +155,7 @@ ok(
     f"{nz15['total_cny']} / {nz15['reaches']}",
 )
 ok(
-    "新西兰最长 15 个月只够出发门槛下沿（够 ¥54,113、不够 ¥108,226）",
+    "新西兰最长 15 个月只够出发门槛下沿（够 ¥54,062、不够 ¥108,124）",
     whv_verdict(nz15["total_cny"], TH, DEPARTURE, cfg) == "只够出发门槛下沿",
     whv_verdict(nz15["total_cny"], TH, DEPARTURE, cfg),
 )

@@ -480,7 +480,7 @@ def _whv_block(data: dict, cfg) -> str:
     start = plan.get("start") or "毕业后"
     out.append(
         f"> **{start} 起**先试澳大利亚 462（抽签）与新西兰 WHV（抢名额），"
-        "先到哪个算哪个；两条都没成 → 毕业即回国，走牡丹江路线图。"
+        "先到哪个算哪个；两条都没成 → 毕业即回国，走玉溪路线图。"
     )
     out.append("")
 

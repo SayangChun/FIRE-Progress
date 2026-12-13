@@ -3,10 +3,10 @@
 这两段都不是口径的微调，是**计划结构变了**：
 
     永续门槛要攒够才「不工作」；实际是毕业后就出发，
-    阶段 A 有工作（牡丹江任一轻松工作，独自租房）。
+    阶段 A 有工作（玉溪任一轻松工作，独自租房）。
 
-当前口径：阶段 A 在牡丹江，排除北京，且要一个人租房住、
-不接受包吃住。所以全职只有一个变体（¥17/h、阶段 A 开销 ¥1,371），
+当前口径：阶段 A 在玉溪，排除北京，且要一个人租房住、
+不接受包吃住。所以全职只有一个变体（¥17/h、阶段 A 开销 ¥1,354），
 出发门槛默认不含一次性支出（押金等单列在 one_off，不进门槛），moving_cny = 0。
 
 所以最要紧的一条是第 4 条——**加全职不能让 FIRE 目标动一分钱**。
@@ -99,7 +99,7 @@ ok("下沿落在 ¥5–6 万区间", 50000 < gate["low_cny"] < 60000, str(gate["
 off_gate = variant(**{"departure.enabled": False})
 ok("关闭时返回 None", lifeplan_mod.departure_gate(off_gate) is None)
 
-print("\n全职净收入（牡丹江，独自租房）")
+print("\n全职净收入（玉溪，独自租房）")
 ft = lifeplan_mod.fulltime_income(cfg)
 ok("开启时返回 dict", isinstance(ft, dict))
 ok(
@@ -132,14 +132,14 @@ ok("关闭时返回 None", lifeplan_mod.fulltime_income(off_ft) is None)
 print("\n全职盈余")
 ok(
     "盈余 = 净收入 − 月开销（不是 − 净月开销）",
-    abs((ft["net_monthly_cny"] - monthly) - 1368.33) < 0.05,
+    abs((ft["net_monthly_cny"] - monthly) - 1385.33) < 0.05,
     str(ft["net_monthly_cny"] - monthly),
 )
 ok(
     "盈余 = (全职净收入 − 兼职净收入) − 净月开销",
     abs(
         (ft["net_monthly_cny"] - monthly)
-        - ((ft["net_monthly_cny"] - 723) - (monthly - 723))
+        - ((ft["net_monthly_cny"] - 1035) - (monthly - 1035))
     )
     < 0.01,
     str(ft["net_monthly_cny"] - monthly),
@@ -151,13 +151,13 @@ print("\n包吃住：monthly_excluding() 仍可用（当前配置不启用）")
 covered = ["rent", "food", "drinking_water"]
 stage_a = lifeplan_mod.monthly_excluding(cfg, covered)
 ok(
-    "被包吃住覆盖后阶段 A 个人开销约 ¥556",
-    abs(stage_a - 556) < 1.0,
+    "被包吃住覆盖后阶段 A 个人开销约 ¥599",
+    abs(stage_a - 599) < 1.0,
     str(stage_a),
 )
 ok(
-    "覆盖项正是房租/食品/饮用水（合计 ¥815）",
-    abs(monthly - stage_a - 815) < 1.0,
+    "覆盖项正是房租/食品/饮用水（合计 ¥755）",
+    abs(monthly - stage_a - 755) < 1.0,
     str(monthly - stage_a),
 )
 ok(
@@ -167,10 +167,10 @@ ok(
 )
 
 print("\n⚠️ 核心：全职 + 包吃住都不改变 FIRE 目标")
-ok("目标仍是 ¥180,837.21", abs(target - 180837.21) < 0.01, str(target))
+ok("目标仍是 ¥89,023.26", abs(target - 89023.26) < 0.01, str(target))
 ok(
     "目标只由「月开销 − 兼职净收入」决定",
-    abs(target - (monthly - 723) * 12 / 0.043) < 0.01,
+    abs(target - (monthly - 1035) * 12 / 0.043) < 0.01,
     str(target),
 )
 try:
@@ -231,8 +231,8 @@ except ValueError:
     ok("主进度写错名字必须报错，不静默回落", True)
 ok("compute 的目标未被全职影响", abs(data["fire"]["target_cny"] - target) < 0.01)
 ok(
-    "compute 的 fulltime 阶段 A 开销 = 完整月开销 ¥1,371（独自租房）",
-    abs(data["fulltime"]["stage_a_monthly_expense"] - 1371) < 1.0,
+    "compute 的 fulltime 阶段 A 开销 = 完整月开销 ¥1,354（独自租房）",
+    abs(data["fulltime"]["stage_a_monthly_expense"] - 1354) < 1.0,
     str(data["fulltime"]["stage_a_monthly_expense"]),
 )
 ok(
@@ -240,22 +240,22 @@ ok(
     data["fulltime"]["room_and_board_covered"] is False,
 )
 ok(
-    "独自租房盈余 ≈ ¥1,368.33（净 ¥2,739.33 − 月开销 ¥1,371）",
-    abs(data["fulltime"]["surplus_monthly_cny"] - 1368.33) < 1.0,
+    "独自租房盈余 ≈ ¥1,368.33（净 ¥2,739.33 − 月开销 ¥1,354）",
+    abs(data["fulltime"]["surplus_monthly_cny"] - 1385.33) < 1.0,
     str(data["fulltime"]["surplus_monthly_cny"]),
 )
-# 反向验证：把包吃住打开，盈余应升到 ¥2,183.33（¥2,739.33 − ¥556），目标仍不变。
+# 反向验证：把包吃住打开，盈余应升到 ¥2,140.33（¥2,739.33 − ¥599），目标仍不变。
 rb = variant(**{
     "fire.fulltime.room_and_board_covered": True,
     "fire.fulltime.covered_keys": covered,
 })
 data_rb = fire_mod.compute(rb, price=PRICE, sp500=T.SP500, ndx100=T.NDX, history=[])
 ok(
-    "打开包吃住后盈余回到 ¥2,183.33（仅作反向验证，非当前方案）",
-    abs(data_rb["fulltime"]["surplus_monthly_cny"] - 2183.33) < 1.0,
+    "打开包吃住后盈余回到 ¥2,140.33（仅作反向验证，非当前方案）",
+    abs(data_rb["fulltime"]["surplus_monthly_cny"] - 2140.33) < 1.0,
     str(data_rb["fulltime"]["surplus_monthly_cny"]),
 )
-ok("打开包吃住后目标仍不变", abs(data_rb["fire"]["target_cny"] - 180837.21) < 0.01)
+ok("打开包吃住后目标仍不变", abs(data_rb["fire"]["target_cny"] - 89023.26) < 0.01)
 ok(
     "departure 完成度 = 资产 ÷ 下沿",
     abs(data["departure"]["progress_low"] - data["assets"]["total_cny"] / gate["low_cny"]) < 1e-9,
@@ -296,7 +296,7 @@ ok("goals 有三条且主进度排第一", len(goals) == 3 and goals[0]["is_prim
 by_key = {g["key"]: g for g in goals}
 ok(
     "完全 FIRE 门槛 = 全额月开销 × 12 ÷ 提取率",
-    abs(by_key["full_fire"]["target_cny"] - 1371 * 12 / 0.043) < 0.01,
+    abs(by_key["full_fire"]["target_cny"] - 1354 * 12 / 0.043) < 0.01,
     str(by_key["full_fire"]["target_cny"]),
 )
 ok(
@@ -311,7 +311,7 @@ ok(
     "完全 FIRE 门槛不依赖兼职收入（与 coffee 差 = 兼职 × 12 ÷ 提取率）",
     abs(
         (by_key["full_fire"]["target_cny"] - by_key["coffee_fire"]["target_cny"])
-        - 723 * 12 / 0.043
+        - 1035 * 12 / 0.043
     ) < 0.01,
 )
 no_goals = dict(data)
@@ -336,7 +336,7 @@ ok(
 ft_section = block.split("阶段 A 工作情景", 1)[1].split("</details>", 1)[0]
 ok(
     "README 全职小节显示完整月开销（不包吃住）",
-    "月开销 ¥1,371.00" in ft_section and "包吃住" not in ft_section,
+    "月开销 ¥1,354.00" in ft_section and "包吃住" not in ft_section,
 )
 ok("README 不再出现「备选城市」小节", "阶段 A 备选城市" not in block)
 
@@ -355,20 +355,20 @@ ok(
     str(data_normal["fire"]["monthly_expense"]),
 )
 ok(
-    "切到常规档后目标仍钉在极简档 ¥180,837.21",
-    abs(tgt_normal - 180837.21) < 0.01,
+    "切到常规档后目标仍钉在极简档 ¥89,023.26",
+    abs(tgt_normal - 89023.26) < 0.01,
     str(tgt_normal),
 )
 ok(
-    "life_plan 摘要标出 target_profile = mudanjiang-rent-minimal",
-    (data_normal.get("life_plan") or {}).get("target_profile") == "mudanjiang-rent-minimal",
+    "life_plan 摘要标出 target_profile = yunnan-rent-minimal",
+    (data_normal.get("life_plan") or {}).get("target_profile") == "yunnan-rent-minimal",
     str((data_normal.get("life_plan") or {}).get("target_profile")),
 )
 # 目标公式必须用 target_profile 的净支出反算得回来；
-# 若误用当前档位的 net_monthly_expense（常规档 ¥2,031），公式与结果会对不上。
+# 若误用当前档位的 net_monthly_expense（常规档 ¥1,719），公式与结果会对不上。
 _f = data_normal["fire"]
 ok(
-    "切到常规档时目标公式仍自洽（base = ¥648，不是 ¥2,031）",
+    "切到常规档时目标公式仍自洽（base = ¥319，不是 ¥1,719）",
     abs(_f["target_net_monthly_expense"] * 12 / _f["withdrawal_rate"] - _f["target_cny"]) < 0.01,
     f'base {_f.get("target_net_monthly_expense")} vs net {_f.get("net_monthly_expense")}',
 )
@@ -385,7 +385,7 @@ ok(
 ok(
     "切激活 profile 后，fulltime 盈余不变（仍 ¥1,368.33）",
     abs(data_normal["fulltime"]["surplus_monthly_cny"] - data["fulltime"]["surplus_monthly_cny"]) < 0.01
-    and abs(data_normal["fulltime"]["surplus_monthly_cny"] - 1368.33) < 1.0,
+    and abs(data_normal["fulltime"]["surplus_monthly_cny"] - 1385.33) < 1.0,
     f'{data_normal["fulltime"]["surplus_monthly_cny"]} vs {data["fulltime"]["surplus_monthly_cny"]}',
 )
 # 出发门槛用当前 profile 的月开销算空窗期，所以换档位会改变门槛。
@@ -401,13 +401,13 @@ ok(
     abs(gate_normal.get("low_cny", 0) - 58262) < 1 and abs(gate_normal.get("high_cny", 0) - 116524) < 1,
     f'{gate_normal.get("low_cny")} – {gate_normal.get("high_cny")}',
 )
-# 常规档兼职是负的：¥723 − ¥2,754 = −¥2,031。这条钉死「兜底必须按极简档」。
+# 常规档兼职是负的：¥1035 − ¥2,754 = −¥1,719。这条钉死「兜底必须按极简档」。
 ok(
-    "常规档兼职盈余为负（−¥2,031），说明兜底必须按极简档",
+    "常规档兼职盈余为负（−¥1,719），说明兜底必须按极简档",
     abs(
         lifeplan_mod.labor_income(cfg_normal)["net_monthly_cny"]
         - lifeplan_mod.monthly_total(cfg_normal)
-        + 2031
+        + 1719
     )
     < 1.0,
 )
@@ -419,9 +419,9 @@ ok("没有 fulltime 时不出空表", "阶段 A 工作情景" not in block2)
 
 print("\n进度曲线：两条线")
 HIST = [
-    {"date": "2026-10-01", "total_cny": 10000.0, "progress_pct": 5.530, "target_cny": 180837.21},
-    {"date": "2026-10-15", "total_cny": 12000.0, "progress_pct": 6.636, "target_cny": 180837.21},
-    {"date": "2026-10-31", "total_cny": 19491.38, "progress_pct": 10.794, "target_cny": 180837.21},
+    {"date": "2026-10-01", "total_cny": 10000.0, "progress_pct": 5.530, "target_cny": 89023.26},
+    {"date": "2026-10-15", "total_cny": 12000.0, "progress_pct": 6.636, "target_cny": 89023.26},
+    {"date": "2026-10-31", "total_cny": 19491.38, "progress_pct": 10.794, "target_cny": 89023.26},
 ]
 two = render_mod.curve_svg(HIST, cfg, gate["low_cny"])
 ok(
@@ -445,7 +445,7 @@ ok(
         [{**r, "departure_cny": 80000.0} for r in HIST], cfg
     ),
 )
-three = render_mod.curve_svg(HIST, cfg, gate["low_cny"], 1371 * 12 / 0.043)
+three = render_mod.curve_svg(HIST, cfg, gate["low_cny"], 1354 * 12 / 0.043)
 ok(
     "给完全 FIRE 门槛时画出第三条线",
     'class="line-full"' in three and 'class="line-dep"' in three and 'class="line-fire"' in three,
