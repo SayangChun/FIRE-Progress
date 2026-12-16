@@ -4,8 +4,9 @@
 两者共用 data/latest.json，所以数字不会打架；图表复用 reports/ 下的 SVG。
 
 唯一的例外是**资产走势图**：README 里只能放静态 SVG（GitHub 会剥离脚本），
-所以这里用内嵌 JSON + 原生 JS 重画一份，支持缩放与拖拽——
-「看每天的走势」这件事只有网页版能做到。不引任何外部库，断网也能开。
+所以这里用内嵌 JSON + 原生 JS 画成日 / 周 / 月 / 年 K 线（红涨绿跌 + 均线），
+支持周期切换、缩放与拖拽——「看每天的走势」这件事只有网页版能做到。
+不引任何外部库，断网也能开。
 
 用法：
     python scripts/site.py                  # 输出到 site/
@@ -45,6 +46,9 @@ CSS = """
   --accent-soft: #fdf0e7;
   --up: #15803d;
   --down: #b91c1c;
+  /* K 线用 A 股惯例（红涨绿跌），与页面盈亏的绿盈红亏相反 */
+  --k-up: #dc2626;
+  --k-down: #16a34a;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -57,6 +61,8 @@ CSS = """
     --accent-soft: #2a2113;
     --up: #3fb950;
     --down: #f85149;
+    --k-up: #f87171;
+    --k-down: #4ade80;
   }
 }
 * { box-sizing: border-box; }
@@ -177,7 +183,7 @@ footer {
   color: var(--muted);
 }
 
-/* ---- 可缩放的资产走势图 ----
+/* ---- 可缩放的资产走势 K 线图 ----
    README 里的 SVG 是静态图，GitHub 会剥离脚本；只有这个页面能交互。
    横向拖拽用 pan-y 放行：手指竖着划仍然滚页面，横着划才平移图表。 */
 .zoom {
@@ -193,13 +199,13 @@ footer {
   user-select: none;
 }
 .zoom svg:active { cursor: grabbing; }
-.zoom-bar {
+.zoom-bar, .seg-bar {
   display: flex;
   gap: 8px;
   align-items: center;
   margin-top: 8px;
 }
-.zoom-bar button {
+.zoom-bar button, .seg-bar button {
   font: inherit;
   font-size: 0.85rem;
   line-height: 1;
@@ -210,7 +216,14 @@ footer {
   color: var(--fg);
   cursor: pointer;
 }
-.zoom-bar button:hover { border-color: var(--accent); }
+.zoom-bar button:hover, .seg-bar button:hover { border-color: var(--accent); }
+.seg-bar { flex-wrap: wrap; gap: 6px; }
+.seg-bar button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
 .zoom-bar .span-txt {
   margin-left: auto;
   font-size: 0.78rem;
@@ -227,14 +240,17 @@ footer {
   fill: var(--muted);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-.ac-line {
-  fill: none;
-  stroke: #2563eb;
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-.ac-dot { fill: #2563eb; }
+/* K 线：红涨绿跌（A 股惯例），与页面盈亏的绿盈红亏刻意分开 */
+.ac-candle-up { fill: var(--k-up); }
+.ac-candle-down { fill: var(--k-down); }
+.ac-wick-up { stroke: var(--k-up); stroke-width: 1; }
+.ac-wick-down { stroke: var(--k-down); stroke-width: 1; }
+/* 均线 MA5 / MA10 / MA20 / MA30 */
+.ac-ma { fill: none; stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
+.ac-ma5 { stroke: #8b949e; }
+.ac-ma10 { stroke: #f59e0b; }
+.ac-ma20 { stroke: #d946ef; }
+.ac-ma30 { stroke: #22c55e; }
 .ac-ghost {
   fill: none;
   stroke: #2563eb;
@@ -243,11 +259,12 @@ footer {
   opacity: 0.5;
 }
 .ac-anchor { fill: none; stroke: #2563eb; stroke-width: 2; }
+.ac-end-dot { fill: var(--fg); opacity: 0.65; }
 .ac-end {
   fill: var(--fg);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-/* 悬停提示：指着图上任意位置，显示横轴上最近那个点的日期与总资产。
+/* 悬停提示：十字线吸附最近的 K 线，显示日期、开高低收、涨跌与性质。
    气泡用 --bg-soft 填充 + --line 描边，两种主题下都读得清；
    金额用 tabular 数字风格对齐，避免 ¥1 和 ¥7 宽度不同导致气泡抖动。 */
 .ac-hover-line {
@@ -275,15 +292,11 @@ footer {
 .ac-tip-date { fill: var(--muted); }
 .ac-tip-val { fill: var(--fg); }
 .ac-tip-kind { fill: var(--muted); }
-.ac-a, .ac-b { stop-color: #2563eb; }
 @media (prefers-color-scheme: dark) {
-  .ac-line { stroke: #60a5fa; }
   .ac-ghost { stroke: #60a5fa; }
   .ac-anchor { stroke: #60a5fa; }
-  .ac-dot { fill: #60a5fa; }
   .ac-hover-dot { stroke: #60a5fa; }
   .ac-tip-bg { filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6)); }
-  .ac-a, .ac-b { stop-color: #60a5fa; }
 }
 """
 
@@ -317,20 +330,50 @@ CHART_JS = r"""
   if (!isFinite(BASE)) BASE = Date.parse('2020-01-01T00:00:00Z');
 
   var NS = 'http://www.w3.org/2000/svg';
-  var W = 680, H = 320, PL = 62, PR = 74, PT = 66, PB = 34;
+  var W = 680, H = 340, PL = 62, PR = 80, PT = 60, PB = 34;
   var PW = W - PL - PR, PH = H - PT - PB;
   var t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+
+  // 只有逐日实测（k=0）才画 K 线；k=1 起点假设、k=2 孤立记录仍画虚线/空心圆
+  var realPts = [];
+  for (var r0 = 0; r0 < pts.length; r0++) if (pts[r0].k === 0) realPts.push(pts[r0]);
+  var firstRealT = realPts.length ? realPts[0].t : t0;
+
+  var PERIOD_LABEL = { day: '日线', week: '周线', month: '月线', year: '年线' };
+  var MA_DEFS = [
+    { n: 5, cls: 'ac-ma5', name: 'MA5' },
+    { n: 10, cls: 'ac-ma10', name: 'MA10' },
+    { n: 20, cls: 'ac-ma20', name: 'MA20' },
+    { n: 30, cls: 'ac-ma30', name: 'MA30' }
+  ];
+
+  var period = 'day';
+  var candles = [];
+  var mas = [];
   var view = { a: t0, b: t1 };
+  var bounds = { lo: t0, hi: t1 };
 
   var plot = document.createElementNS(NS, 'g');
   svg.appendChild(plot);
-
   // 悬停提示单独一层，画在 plot 之上。
   // 分成两层是因为拖拽平移每帧都会清空重画 plot，
   // 提示框跟着一起重画会闪；而且 pointer-events:none 让这层不挡缩放拖拽。
   var hoverG = document.createElementNS(NS, 'g');
   hoverG.setAttribute('pointer-events', 'none');
   svg.appendChild(hoverG);
+
+  // K 线与均线裁剪在绘图区内，放大/平移时不会画到坐标轴外面
+  var defs = document.createElementNS(NS, 'defs');
+  var clip = document.createElementNS(NS, 'clipPath');
+  clip.setAttribute('id', 'acClip');
+  var clipRect = document.createElementNS(NS, 'rect');
+  clipRect.setAttribute('x', PL);
+  clipRect.setAttribute('y', PT);
+  clipRect.setAttribute('width', PW);
+  clipRect.setAttribute('height', PH);
+  clip.appendChild(clipRect);
+  defs.appendChild(clip);
+  svg.insertBefore(defs, plot);
 
   var geom = null;    // draw() 算完坐标映射后写进来，drawHover() 读
   var hoverX = null;  // 鼠标在 viewBox 坐标系下的 x；null = 不显示提示
@@ -350,6 +393,15 @@ CHART_JS = r"""
   function fmtDate(t) {
     return new Date(BASE + t * 86400000).toISOString().slice(0, 10);
   }
+  // 估算文本宽度：中文按 1 个字宽，ASCII 按 0.56。
+  // 只是给图例/气泡定宽，不用精确——精确要 getBBox()，那得等布局，反而会抖。
+  function textW(s, fs) {
+    var w = 0;
+    for (var i = 0; i < s.length; i++) {
+      w += s.charCodeAt(i) > 0x2e80 ? fs : fs * 0.56;
+    }
+    return w;
+  }
   function niceStep(span) {
     var rough = span / 4;
     var mag = Math.pow(10, Math.floor(Math.log(rough) / Math.LN10));
@@ -362,24 +414,182 @@ CHART_JS = r"""
     return 10 * mag;
   }
 
+  // ISO 周编号（跨年按周四所在年份算）
+  function isoWeekInfo(iso) {
+    var y = +iso.slice(0, 4), m = +iso.slice(5, 7), d = +iso.slice(8, 10);
+    var dt = new Date(Date.UTC(y, m - 1, d));
+    var day = dt.getUTCDay() || 7;
+    dt.setUTCDate(dt.getUTCDate() + 4 - day);
+    var ys = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+    var wk = Math.ceil(((dt - ys) / 86400000 + 1) / 7);
+    return { year: dt.getUTCFullYear(), week: wk };
+  }
+
+  function groupKeyOf(iso) {
+    if (period === 'day') return iso;
+    if (period === 'week') {
+      var w = isoWeekInfo(iso);
+      return w.year + '-W' + (w.week < 10 ? '0' + w.week : w.week);
+    }
+    if (period === 'month') return iso.slice(0, 7);
+    return iso.slice(0, 4);
+  }
+
+  // 把逐日读数按周期合并成 K 线。
+  // 只有每日一个总资产读数：开 = 上期收盘（首根 = 当期收盘），
+  // 高/低 = 期内每日读数的最大/最小，收 = 期末读数。
+  function buildCandles() {
+    var groups = [], cur = null, i;
+    for (i = 0; i < realPts.length; i++) {
+      var p = realPts[i];
+      var iso = fmtDate(p.t);
+      var key = groupKeyOf(iso);
+      if (!cur || cur.key !== key) {
+        cur = { key: key, pts: [], firstIso: iso, lastIso: iso };
+        groups.push(cur);
+      }
+      cur.pts.push({ t: p.t, v: p.v });
+      cur.lastIso = iso;
+    }
+    var out = [], prevClose = null;
+    for (i = 0; i < groups.length; i++) {
+      var g = groups[i];
+      var firstV = g.pts[0].v, lastV = g.pts[g.pts.length - 1].v;
+      var hi = -Infinity, lo = Infinity;
+      for (var j = 0; j < g.pts.length; j++) {
+        if (g.pts[j].v > hi) hi = g.pts[j].v;
+        if (g.pts[j].v < lo) lo = g.pts[j].v;
+      }
+      var open = prevClose === null ? firstV : prevClose;
+      if (open > hi) hi = open;
+      if (open < lo) lo = open;
+      var title, range = '';
+      if (period === 'day') {
+        title = g.lastIso;
+      } else if (period === 'week') {
+        var w = isoWeekInfo(g.lastIso);
+        title = w.year + ' 年第 ' + w.week + ' 周';
+        range = g.firstIso.slice(5) + ' ~ ' + g.lastIso.slice(5);
+      } else if (period === 'month') {
+        title = g.lastIso.slice(0, 7);
+        range = g.firstIso.slice(5) + ' ~ ' + g.lastIso.slice(5);
+      } else {
+        title = g.lastIso.slice(0, 4) + ' 年';
+        range = g.firstIso.slice(5) + ' ~ ' + g.lastIso.slice(5);
+      }
+      out.push({
+        t: g.pts[g.pts.length - 1].t,
+        v: lastV, k: 0, o: open, h: hi, l: lo, c: lastV,
+        up: lastV >= open, title: title, range: range,
+        days: g.pts.length, firstIso: g.firstIso, lastIso: g.lastIso
+      });
+      prevClose = lastV;
+    }
+    return out;
+  }
+
+  function computeMas() {
+    var out = [];
+    for (var d = 0; d < MA_DEFS.length; d++) {
+      var def = MA_DEFS[d], arr = [];
+      for (var i = def.n - 1; i < candles.length; i++) {
+        var s = 0;
+        for (var j = i - def.n + 1; j <= i; j++) s += candles[j].c;
+        arr.push({ t: candles[i].t, v: s / def.n });
+      }
+      out.push({ n: def.n, cls: def.cls, name: def.name, pts: arr });
+    }
+    return out;
+  }
+
+  function defaultView() {
+    if (!candles.length) return { a: t0, b: t1 };
+    var a, b;
+    if (candles.length === 1) {
+      // 只有一根时左右留白不对称：左边多留一点看走势，右边只留几天，
+      // 免得横轴标出还没发生的日期
+      var lp = period === 'year' ? 60 : (period === 'month' ? 18 : 6);
+      a = candles[0].t - lp;
+      b = candles[0].t + 4;
+    } else {
+      var gaps = [];
+      for (var i = 1; i < candles.length; i++) gaps.push(candles[i].t - candles[i - 1].t);
+      gaps.sort(function (p, q) { return p - q; });
+      var gap = gaps[Math.floor(gaps.length / 2)] || 1;
+      var padL = Math.max(0.75, gap * 0.6);
+      var padR = Math.max(0.75, gap * 0.18);
+      a = candles[0].t - padL;
+      b = candles[candles.length - 1].t + padR;
+    }
+    return { a: a, b: b };
+  }
+
+  function updateBounds() {
+    var dv = defaultView();
+    var firstT = candles.length ? candles[0].t : t0;
+    var lastT = candles.length ? candles[candles.length - 1].t : t1;
+    var padL = firstT - dv.a, padR = dv.b - lastT;
+    bounds = {
+      lo: Math.min(t0, firstT - padL),
+      hi: Math.max(t1, lastT + padR)
+    };
+    if (dv.a < bounds.lo) dv.a = bounds.lo;
+    if (dv.b > bounds.hi) dv.b = bounds.hi;
+    view = dv;
+  }
+
+  function setPeriod(p) {
+    if (!PERIOD_LABEL[p]) p = 'day';
+    period = p;
+    candles = buildCandles();
+    mas = computeMas();
+    updateBounds();
+    hoverX = null;
+    var btns = document.querySelectorAll('#ac-period button');
+    for (var i = 0; i < btns.length; i++) {
+      var on = btns[i].getAttribute('data-ac-period') === p;
+      btns[i].setAttribute('class', on ? 'active' : '');
+      btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    draw();
+  }
+
   function draw() {
     var a = view.a, b = view.b;
-    // 取覆盖窗口的最小点集，两端各多带一个外侧点——
-    // 只留窗口内的点的话，放大到只剩一两个点时线就画不出来了
-    var loI = 0, hiI = pts.length - 1;
-    for (var i0 = 0; i0 < pts.length; i0++) if (pts[i0].t <= a) loI = i0;
-    for (var i1 = pts.length - 1; i1 >= 0; i1--) if (pts[i1].t >= b) hiI = i1;
-    if (hiI <= loI) hiI = Math.min(loI + 1, pts.length - 1);
-    var vis = pts.slice(loI, hiI + 1);
+    var vis = [];
+    for (var ci = 0; ci < candles.length; ci++) {
+      if (candles[ci].t >= a && candles[ci].t <= b) vis.push(candles[ci]);
+    }
+    // 窗口里一根 K 线都没有（极端缩放）时退回最近的一根，避免纵轴范围算空
+    if (!vis.length && candles.length) {
+      var nearest = candles[0], nd = Infinity;
+      for (var ni = 0; ni < candles.length; ni++) {
+        var dd = Math.abs(candles[ni].t - (a + b) / 2);
+        if (dd < nd) { nd = dd; nearest = candles[ni]; }
+      }
+      vis.push(nearest);
+    }
 
     var lo = Infinity, hi = -Infinity;
-    for (var j = 0; j < vis.length; j++) {
-      if (vis[j].v < lo) lo = vis[j].v;
-      if (vis[j].v > hi) hi = vis[j].v;
+    function addV(v) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    for (var i = 0; i < vis.length; i++) {
+      addV(vis[i].o); addV(vis[i].h); addV(vis[i].l); addV(vis[i].c);
     }
+    // 均线在可见窗口内的值也纳入纵轴范围
+    for (var mi = 0; mi < mas.length; mi++) {
+      var mp = mas[mi].pts;
+      for (var mj = 0; mj < mp.length; mj++) {
+        if (mp[mj].t >= a && mp[mj].t <= b) addV(mp[mj].v);
+      }
+    }
+    // 可见的孤立记录 / 起点假设也纳入纵轴范围
+    for (var pi = 0; pi < pts.length; pi++) {
+      if (pts[pi].k !== 0 && pts[pi].t >= a && pts[pi].t <= b) addV(pts[pi].v);
+    }
+    if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }
     var span = Math.max(hi - lo, 1);
-    var loP = Math.max(lo - span * 0.14, 0);
-    var hiP = hi + span * 0.16;
+    var loP = Math.max(lo - span * 0.12, 0);
+    var hiP = hi + span * 0.14;
     var step = niceStep(hiP - loP);
     var yLo = Math.floor(loP / step) * step;
     var yHi = Math.ceil(hiP / step) * step;
@@ -391,7 +601,25 @@ CHART_JS = r"""
 
     while (plot.firstChild) plot.removeChild(plot.firstChild);
 
-    // 图例：有虚线/孤立记录时才出现，说明符号含义
+    // 图例第 1 行：均线名称 + 可见范围内最后一根的均线值
+    var lgx = PL;
+    for (var lg = 0; lg < mas.length; lg++) {
+      var mpts = mas[lg].pts, lastVal = null;
+      for (var lv = 0; lv < mpts.length; lv++) {
+        if (mpts[lv].t >= a && mpts[lv].t <= b) lastVal = mpts[lv].v;
+      }
+      plot.appendChild(el('line', {
+        x1: lgx, y1: 14, x2: lgx + 14, y2: 14,
+        'class': 'ac-ma ' + mas[lg].cls
+      }));
+      var ltxt = mas[lg].name + ' ' + (lastVal == null ? '—' : fmtNum(lastVal, 0));
+      plot.appendChild(el('text', {
+        'class': 'ac-tick', x: lgx + 18, y: 18, 'font-size': 10
+      }, ltxt));
+      lgx += 18 + textW(ltxt, 10) + 12;
+    }
+
+    // 图例第 2 行：有虚线/孤立记录时才出现，说明符号含义
     var hasGhost = false, hasAnchor = false, realCount = 0;
     for (var g = 0; g < pts.length; g++) {
       if (pts[g].k !== 0) hasGhost = true;
@@ -399,18 +627,26 @@ CHART_JS = r"""
       if (pts[g].k === 0) realCount++;
     }
     if (hasGhost) {
-      plot.appendChild(el('line', { x1: PL, y1: 14, x2: PL + 20, y2: 14, 'class': 'ac-line' }));
+      var gy = 35, gx = PL;
+      plot.appendChild(el('rect', {
+        x: gx, y: gy - 8, width: 7, height: 8, 'class': 'ac-candle-up'
+      }));
+      var txt1 = '实测 ' + realCount + ' 天';
       plot.appendChild(el('text', {
-        'class': 'ac-tick', x: PL + 26, y: 18, 'font-size': 10
-      }, '实测记录 ' + realCount + ' 天'));
-      plot.appendChild(el('line', { x1: PL + 128, y1: 14, x2: PL + 148, y2: 14, 'class': 'ac-ghost' }));
+        'class': 'ac-tick', x: gx + 11, y: gy, 'font-size': 10
+      }, txt1));
+      gx += 11 + textW(txt1, 10) + 16;
+      plot.appendChild(el('line', {
+        x1: gx, y1: gy - 3, x2: gx + 20, y2: gy - 3, 'class': 'ac-ghost'
+      }));
       plot.appendChild(el('text', {
-        'class': 'ac-tick', x: PL + 154, y: 18, 'font-size': 10
+        'class': 'ac-tick', x: gx + 25, y: gy, 'font-size': 10
       }, '无逐日数据'));
+      gx += 25 + textW('无逐日数据', 10) + 16;
       if (hasAnchor) {
-        plot.appendChild(el('circle', { cx: PL + 232, cy: 14, r: 3, 'class': 'ac-anchor' }));
+        plot.appendChild(el('circle', { cx: gx + 3, cy: gy - 3, r: 3, 'class': 'ac-anchor' }));
         plot.appendChild(el('text', {
-          'class': 'ac-tick', x: PL + 240, y: 18, 'font-size': 10
+          'class': 'ac-tick', x: gx + 10, y: gy, 'font-size': 10
         }, '孤立记录'));
       }
     }
@@ -424,63 +660,102 @@ CHART_JS = r"""
       }, money(v, dec)));
     }
 
-    // 分段：相邻两点都是逐日实测才实线 + 填面积，否则虚线。
-    // 虚线的含义是「两点之间没有逐日数据」，不是「这几天没涨」。
-    var bottom = PT + PH;
-    var segs = [], si = 0, sn = vis.length;
-    while (si < sn - 1) {
-      var solid = vis[si].k === 0 && vis[si + 1].k === 0;
-      var sj = si;
-      while (sj < sn - 1) {
-        var s2 = vis[sj].k === 0 && vis[sj + 1].k === 0;
-        if (s2 !== solid) break;
-        sj++;
+    var gClip = el('g', { 'clip-path': 'url(#acClip)' });
+    plot.appendChild(gClip);
+
+    // 无逐日数据的部分：起点假设 → 孤立记录 → 第一条实测，虚线相连
+    var ghostPts = [];
+    for (var qi = 0; qi < pts.length; qi++) if (pts[qi].k !== 0) ghostPts.push(pts[qi]);
+    if (realPts.length) ghostPts.push(realPts[0]);
+    ghostPts.sort(function (p, q) { return p.t - q.t; });
+    var gd = '', gn = 0;
+    for (var gi = 0; gi < ghostPts.length; gi++) {
+      if (ghostPts[gi].t > firstRealT) break;
+      gd += (gn === 0 ? 'M' : 'L') + X(ghostPts[gi].t).toFixed(1) + ',' + Y(ghostPts[gi].v).toFixed(1);
+      gn++;
+    }
+    if (gn >= 2) gClip.appendChild(el('path', { d: gd, 'class': 'ac-ghost' }));
+
+    // 蜡烛宽度按可见 K 线的间距自适应：放大变宽，缩小变细但不重叠
+    var width;
+    if (vis.length >= 2) {
+      var gaps = [];
+      for (var wi = 1; wi < vis.length; wi++) {
+        var gp = X(vis[wi].t) - X(vis[wi - 1].t);
+        if (gp > 0) gaps.push(gp);
       }
-      var sd = '';
-      for (var sk = si; sk <= sj; sk++) {
-        sd += (sk === si ? 'M' : 'L') + X(vis[sk].t).toFixed(1) + ',' + Y(vis[sk].v).toFixed(1);
-      }
-      segs.push({ d: sd, solid: solid, i: si, j: sj });
-      si = sj;
+      gaps.sort(function (p, q) { return p - q; });
+      if (!gaps.length) gaps.push(8);
+      var med = gaps[Math.floor(gaps.length / 2)];
+      width = Math.min(Math.max(med * 0.62, 0.8), 26, Math.max(gaps[0] * 0.8, 0.8));
+    } else {
+      width = 18;
     }
 
-    for (var pa = 0; pa < segs.length; pa++) {
-      if (!segs[pa].solid) continue;
-      plot.appendChild(el('path', {
-        d: segs[pa].d +
-           'L' + X(vis[segs[pa].j].t).toFixed(1) + ',' + bottom +
-           'L' + X(vis[segs[pa].i].t).toFixed(1) + ',' + bottom + 'Z',
-        fill: 'url(#acFill)'
+    // K 线：红涨绿跌（A 股 K 线惯例）
+    for (var di = 0; di < candles.length; di++) {
+      var cd = candles[di];
+      var cx = X(cd.t);
+      if (cx < PL - width || cx > PL + PW + width) continue;
+      var upCls = cd.up ? 'up' : 'down';
+      var yO = Y(cd.o), yC = Y(cd.c), yH = Y(cd.h), yL = Y(cd.l);
+      if (cd.h > Math.max(cd.o, cd.c) || cd.l < Math.min(cd.o, cd.c)) {
+        gClip.appendChild(el('line', {
+          x1: cx.toFixed(2), y1: yH.toFixed(2), x2: cx.toFixed(2), y2: yL.toFixed(2),
+          'class': 'ac-wick-' + upCls
+        }));
+      }
+      var top = Math.min(yO, yC), bot = Math.max(yO, yC), bh = bot - top;
+      if (bh < 1) { top = (yO + yC) / 2 - 0.5; bh = 1; }
+      gClip.appendChild(el('rect', {
+        x: (cx - width / 2).toFixed(2), y: top.toFixed(2),
+        width: width.toFixed(2), height: bh.toFixed(2),
+        'class': 'ac-candle-' + upCls
       }));
     }
-    for (var pl = 0; pl < segs.length; pl++) {
-      plot.appendChild(el('path', {
-        d: segs[pl].d,
-        'class': segs[pl].solid ? 'ac-line' : 'ac-ghost'
-      }));
+
+    // 均线（画在 K 线之上）
+    for (var mk = 0; mk < mas.length; mk++) {
+      var mp2 = mas[mk].pts;
+      if (!mp2.length) continue;
+      var md = '';
+      for (var mq = 0; mq < mp2.length; mq++) {
+        md += (mq === 0 ? 'M' : 'L') + X(mp2[mq].t).toFixed(1) + ',' + Y(mp2[mq].v).toFixed(1);
+      }
+      gClip.appendChild(el('path', { d: md, 'class': 'ac-ma ' + mas[mk].cls }));
     }
 
     // 孤立记录：空心圆 + 金额
-    for (var an = 0; an < vis.length; an++) {
-      if (vis[an].k !== 2) continue;
-      var ax = X(vis[an].t), ay = Y(vis[an].v);
+    for (var ai = 0; ai < pts.length; ai++) {
+      var ap = pts[ai];
+      if (ap.k !== 2) continue;
+      if (ap.t < a || ap.t > b) continue;
+      var ax = X(ap.t), ay = Y(ap.v);
       plot.appendChild(el('circle', { cx: ax, cy: ay, r: 3.2, 'class': 'ac-anchor' }));
-      var aly = ay + 16 < bottom - 2 ? ay + 16 : ay - 8;
+      var aly = ay + 16 < PT + PH - 2 ? ay + 16 : ay - 8;
       plot.appendChild(el('text', {
         'class': 'ac-tick ac-anchor-label', x: ax, y: aly, 'text-anchor': 'middle',
-        'font-size': 9, 'data-t': vis[an].t
-      }, money(vis[an].v, dec)));
+        'font-size': 9, 'data-t': ap.t
+      }, money(ap.v, dec)));
     }
 
-    plot.appendChild(el('circle', {
-      cx: X(vis[0].t), cy: Y(vis[0].v), r: 2.6, 'class': 'ac-dot', opacity: 0.55
-    }));
-    var lx = X(vis[vis.length - 1].t), ly = Y(vis[vis.length - 1].v);
-    plot.appendChild(el('circle', { cx: lx, cy: ly, r: 3.6, 'class': 'ac-dot' }));
-    plot.appendChild(el('text', {
-      'class': 'ac-end', x: Math.min(lx + 9, W - 56), y: ly + 4,
-      'font-size': 11.5, 'font-weight': 600
-    }, money(vis[vis.length - 1].v, dec)));
+    // 最后一根 K 线的收盘价标注
+    if (candles.length) {
+      var lastC = candles[candles.length - 1];
+      if (lastC.t >= a && lastC.t <= b) {
+        var lx = X(lastC.t), ly = Y(lastC.c);
+        plot.appendChild(el('circle', { cx: lx, cy: ly, r: 2.8, 'class': 'ac-end-dot' }));
+        var endTxt = money(lastC.c, dec);
+        var etw = textW(endTxt, 11.5);
+        var eoff = Math.max(9, width / 2 + 5);
+        var ex = lx + eoff, ea = 'start';
+        if (ex + etw > W - 4) { ex = lx - eoff; ea = 'end'; }
+        plot.appendChild(el('text', {
+          'class': 'ac-end', x: ex, y: ly + 4,
+          'font-size': 11.5, 'font-weight': 600, 'text-anchor': ea
+        }, endTxt));
+      }
+    }
 
     var n = 4;
     for (var q = 0; q < n; q++) {
@@ -493,31 +768,20 @@ CHART_JS = r"""
 
     var spanEl = document.getElementById('ac-span');
     if (spanEl) {
-      spanEl.textContent = Math.round(b - a) + ' 天';
+      spanEl.textContent = PERIOD_LABEL[period] + ' · ' + Math.round(b - a) + ' 天';
       spanEl.title = fmtDate(a) + ' → ' + fmtDate(b);
     }
 
     // 缩放/平移后坐标映射变了，提示框要按新映射重画一遍，
     // 否则它会停在旧位置上指着别的点。
-    geom = { a: a, b: b, yLo: yLo, yHi: yHi };
+    geom = { a: a, b: b, yLo: yLo, yHi: yHi, period: period };
     drawHover();
   }
 
-  // 估算文本宽度：中文按 1 个字宽，ASCII 按 0.56。
-  // 只是给气泡定宽，不用精确——精确要 getBBox()，那得等布局，反而会抖。
-  function textW(s, fs) {
-    var w = 0;
-    for (var i = 0; i < s.length; i++) {
-      w += s.charCodeAt(i) > 0x2e80 ? fs : fs * 0.56;
-    }
-    return w;
-  }
-
-  // 悬停提示：吸附横轴上最近的可见点。
-  // 不按像素距离设阈值——放大后点很稀，设阈值会出现「指着线却什么都不显示」；
-  // 代价是鼠标停在虚线段的空白处也会吸附到远端那个点，
-  // 所以气泡里必须写出该点的性质（假设起点 / 孤立记录 / 逐日实测），
-  // 让人一眼看出「这是假设，不是那天的实测」。
+  // 悬停提示：吸附最近的可见 K 线（或可见的起点/孤立记录）。
+  // 不按像素距离设阈值——放大后 K 线很稀，设阈值会出现「指着图却什么都不显示」；
+  // 代价是空白处也会吸附到最近的 K 线，所以气泡里必须写清性质
+  // （假设起点 / 孤立记录 / 逐日实测 / 周线 / 月线 / 年线）。
   function drawHover() {
     while (hoverG.firstChild) hoverG.removeChild(hoverG.firstChild);
 
@@ -532,12 +796,18 @@ CHART_JS = r"""
     function X(t) { return PL + PW * (t - a) / (b - a); }
     function Y(v) { return PT + PH * (1 - (v - geom.yLo) / (geom.yHi - geom.yLo)); }
 
-    var best = null, bestD = Infinity;
-    for (var i = 0; i < pts.length; i++) {
+    var best = null, bestD = Infinity, i;
+    for (i = 0; i < candles.length; i++) {
+      var cd = candles[i];
+      if (cd.t < a || cd.t > b) continue;
+      var d = Math.abs(X(cd.t) - hoverX);
+      if (d < bestD) { bestD = d; best = cd; }
+    }
+    for (i = 0; i < pts.length; i++) {
       var p = pts[i];
-      if (p.t < a || p.t > b) continue;
-      var d = Math.abs(X(p.t) - hoverX);
-      if (d < bestD) { bestD = d; best = p; }
+      if (p.k === 0 || p.t < a || p.t > b) continue;
+      var d2 = Math.abs(X(p.t) - hoverX);
+      if (d2 < bestD) { bestD = d2; best = p; }
     }
     if (!best) return;
 
@@ -545,20 +815,48 @@ CHART_JS = r"""
     hoverG.appendChild(el('line', {
       x1: cx, y1: PT, x2: cx, y2: PT + PH, 'class': 'ac-hover-line'
     }));
+    hoverG.appendChild(el('line', {
+      x1: PL, y1: cy, x2: PL + PW, y2: cy, 'class': 'ac-hover-line'
+    }));
     hoverG.appendChild(el('circle', {
-      cx: cx, cy: cy, r: 4.6, 'class': 'ac-hover-dot'
+      cx: cx, cy: cy, r: 4.2, 'class': 'ac-hover-dot'
     }));
 
     var kindTxt = best.k === 1 ? '假设起点（无记录）'
                 : best.k === 2 ? '孤立记录'
-                : '逐日实测';
-    var dTxt = fmtDate(best.t);
+                : (geom.period === 'day' ? '逐日实测' : PERIOD_LABEL[geom.period]);
+    var dTxt = best.k === 0 ? best.title : fmtDate(best.t);
     var vTxt = money(best.v, 2);
 
+    var lines = [
+      { cls: 'ac-tip-date', size: 10, text: dTxt },
+      { cls: 'ac-tip-val', size: 12.5, weight: 600, text: vTxt }
+    ];
+    if (best.k === 0) {
+      lines.push({
+        cls: 'ac-tip-kind', size: 9.5,
+        text: '开 ' + fmtNum(best.o, 2) + '  高 ' + fmtNum(best.h, 2) + '  低 ' + fmtNum(best.l, 2)
+      });
+      var chg = best.c - best.o;
+      var pctChg = best.o ? chg / best.o * 100 : 0;
+      var kt = kindTxt + (best.range ? '（' + best.range + '）' : '');
+      lines.push({
+        cls: 'ac-tip-kind', size: 9.5,
+        text: '涨跌 ' + (chg >= 0 ? '+' : '-') + '¥' + fmtNum(Math.abs(chg), 2) +
+              '（' + (pctChg >= 0 ? '+' : '') + pctChg.toFixed(2) + '%）· ' + kt
+      });
+    } else {
+      lines.push({ cls: 'ac-tip-kind', size: 9.5, text: kindTxt });
+    }
+
     var padX = 9, padY = 7, lh = 15;
-    var bw = Math.max(textW(dTxt, 10), textW(vTxt, 12.5), textW(kindTxt, 9.5)) + padX * 2;
-    if (bw < 84) bw = 84;
-    var bh = lh * 3 + padY * 2 - 4;
+    var maxW = 0;
+    for (i = 0; i < lines.length; i++) {
+      var lw = textW(lines[i].text, lines[i].size);
+      if (lw > maxW) maxW = lw;
+    }
+    var bw = Math.max(maxW + padX * 2, 84);
+    var bh = lines.length * lh + padY * 2 - 4;
 
     // 默认放点的右上方：右边避开竖直参考线，上边避开锚点下方那个常驻金额标签。
     var bx = cx + 13, by = cy - bh - 11;
@@ -580,16 +878,13 @@ CHART_JS = r"""
     hoverG.appendChild(el('rect', {
       x: bx, y: by, width: bw, height: bh, rx: 5, 'class': 'ac-tip-bg'
     }));
-    hoverG.appendChild(el('text', {
-      'class': 'ac-tip-date', x: bx + padX, y: by + padY + 9, 'font-size': 10
-    }, dTxt));
-    hoverG.appendChild(el('text', {
-      'class': 'ac-tip-val', x: bx + padX, y: by + padY + 9 + lh,
-      'font-size': 12.5, 'font-weight': 600
-    }, vTxt));
-    hoverG.appendChild(el('text', {
-      'class': 'ac-tip-kind', x: bx + padX, y: by + padY + 9 + lh * 2, 'font-size': 9.5
-    }, kindTxt));
+    var ty = by + padY + 9;
+    for (i = 0; i < lines.length; i++) {
+      var at = { 'class': lines[i].cls, x: bx + padX, y: ty, 'font-size': lines[i].size };
+      if (lines[i].weight) at['font-weight'] = lines[i].weight;
+      hoverG.appendChild(el('text', at, lines[i].text));
+      ty += lh;
+    }
   }
 
   function clamp() {
@@ -600,9 +895,10 @@ CHART_JS = r"""
       view.b = c + minSpan / 2;
       span = minSpan;
     }
-    if (span >= t1 - t0) { view.a = t0; view.b = t1; return; }
-    if (view.a < t0) { view.b += t0 - view.a; view.a = t0; }
-    if (view.b > t1) { view.a -= view.b - t1; view.b = t1; }
+    var full = bounds.hi - bounds.lo;
+    if (span >= full) { view.a = bounds.lo; view.b = bounds.hi; return; }
+    if (view.a < bounds.lo) { view.b += bounds.lo - view.a; view.a = bounds.lo; }
+    if (view.b > bounds.hi) { view.a -= view.b - bounds.hi; view.b = bounds.hi; }
   }
 
   function zoomAt(factor, clientX) {
@@ -680,7 +976,9 @@ CHART_JS = r"""
     drawHover();
   });
   svg.addEventListener('dblclick', function () {
-    view.a = t0; view.b = t1; draw();
+    view = defaultView();
+    clamp();
+    draw();
   });
 
   var bar = document.getElementById('ac-bar');
@@ -689,11 +987,25 @@ CHART_JS = r"""
       var act = e.target && e.target.getAttribute('data-ac');
       if (act === 'in') zoomAt(1 / 1.6, null);
       else if (act === 'out') zoomAt(1.6, null);
-      else if (act === 'reset') { view.a = t0; view.b = t1; draw(); }
+      else if (act === 'reset') { view = defaultView(); clamp(); draw(); }
+      else if (act === 'all') { view = { a: t0, b: t1 }; clamp(); draw(); }
     });
   }
 
-  draw();
+  var pbar = document.getElementById('ac-period');
+  if (pbar) {
+    pbar.addEventListener('click', function (e) {
+      var btn = e.target;
+      while (btn && btn !== pbar && !(btn.getAttribute && btn.getAttribute('data-ac-period'))) {
+        btn = btn.parentNode;
+      }
+      if (!btn || btn === pbar) return;
+      var p = btn.getAttribute('data-ac-period');
+      if (p) setPeriod(p);
+    });
+  }
+
+  setPeriod('day');
 })();
 """
 
@@ -1104,23 +1416,23 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
   {fig("curve.svg", "FIRE 进度曲线", "竖虚线是口径调整日，那天目标变了，所以曲线出现台阶。")}
 
   <h2>资产走势</h2>
-  <p class="muted">滚轮或双指缩放、拖拽平移、双击复位。纵轴随可见范围自适应——放大之后，每天的涨跌才看得清。</p>
+  <p class="muted">日 / 周 / 月 / 年 K 线：红涨绿跌，叠加 MA5 / MA10 / MA20 / MA30 均线。滚轮或双指缩放、拖拽平移、双击复位；纵轴随可见范围自适应——放大之后，每天的涨跌才看得清。</p>
   <figure class="zoom" id="ac-figure">
-    <svg id="ac-svg" viewBox="0 0 680 320" role="img" aria-label="资产走势（可缩放）">
-      <defs>
-        <linearGradient id="acFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" class="ac-a" stop-opacity="0.26"/>
-          <stop offset="100%" class="ac-b" stop-opacity="0.02"/>
-        </linearGradient>
-      </defs>
-    </svg>
+    <svg id="ac-svg" viewBox="0 0 680 340" role="img" aria-label="资产走势 K 线（可缩放）"></svg>
     <div class="zoom-bar" id="ac-bar">
       <button type="button" data-ac="out" aria-label="缩小">−</button>
       <button type="button" data-ac="in" aria-label="放大">+</button>
       <button type="button" data-ac="reset">复位</button>
+      <button type="button" data-ac="all">全览</button>
       <span class="span-txt" id="ac-span"></span>
     </div>
-    <figcaption>账面值本身，不是收益率。虚线表示没有逐日数据，空心圆是孤立记录。竖虚线是口径扩大或手动报数上调日。</figcaption>
+    <div class="seg-bar" id="ac-period" role="group" aria-label="K 线周期">
+      <button type="button" data-ac-period="day" class="active" aria-pressed="true">日线</button>
+      <button type="button" data-ac-period="week" aria-pressed="false">周线</button>
+      <button type="button" data-ac-period="month" aria-pressed="false">月线</button>
+      <button type="button" data-ac-period="year" aria-pressed="false">年线</button>
+    </div>
+    <figcaption>账面值本身，不是收益率。每根 K 线：开 = 上期收盘（首根 = 当期收盘），高 / 低 = 期内每日读数的最大 / 最小，收 = 期末读数——只有每日一个总资产读数，所以日线没有上下影线。日线一根 = 一天实测；周 / 月 / 年线把区间内每日读数合并成一根。虚线表示没有逐日数据，空心圆是孤立记录。</figcaption>
   </figure>
   <noscript>{fig("assets.svg", "资产走势（账面值）", "账面值本身，不是收益率。")}</noscript>
   <script id="ac-data" type="application/json">{ac_json}</script>

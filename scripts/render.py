@@ -177,8 +177,9 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
         if site_url:
             out.append(">")
             out.append(
-                f"> 🔍 **想看每天的具体走势？** 这张图在 [网页版]({site_url}) 里可以"
-                "滚轮 / 双指缩放、拖拽平移、双击复位，**鼠标停在图上就显示那一点的日期与总资产**"
+                f"> 🔍 **想看每天的具体走势？** 这张图在 [网页版]({site_url}) 里是"
+                "**日 / 周 / 月 / 年 K 线**（红涨绿跌 + MA5 / MA10 / MA20 / MA30 均线），可以"
+                "滚轮 / 双指缩放、拖拽平移、双击复位，**鼠标停在 K 线上就显示日期、开高低收与涨跌**"
                 "——README 里的 SVG 是静态图，GitHub 会剥离脚本，这些只能在网页上做。"
             )
         out.append("")

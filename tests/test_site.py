@@ -175,4 +175,21 @@ for kind in ("假设起点", "孤立记录", "逐日实测"):
     assert kind in zoom_html, f"提示框缺点位性质：{kind}"
 assert "money(best.v, 2)" in zoom_html, "悬停金额应精确到分（账面值有小数）"
 
-print("静态页冒烟测试通过（资产遍历 / 进度条一致 / 隐私遮蔽 / 无 None / 悬停提示）")
+# 9. 资产走势图是 K 线：日/周/月/年周期切换 + MA5/10/20/30 均线 + 红涨绿跌。
+#    周期合并、均线计算、悬停开高低收都在浏览器里做，页面必须带齐这些控件和类名。
+for token in (
+    "ac-period", "日线", "周线", "月线", "年线",
+    "ac-candle-up", "ac-candle-down", "ac-wick-up", "ac-wick-down",
+    "MA5", "MA10", "MA20", "MA30", "ac-ma5", "ac-ma30",
+    "isoWeekInfo", "buildCandles", "computeMas", "setPeriod",
+    "开 ", "高 ", "低 ", "涨跌 ",
+):
+    assert token in zoom_html, f"K 线缺 {token}"
+for ctl in ('data-ac-period="day"', 'data-ac-period="week"',
+            'data-ac-period="month"', 'data-ac-period="year"',
+            'data-ac="reset"', 'data-ac="all"'):
+    assert ctl in zoom_html, f"K 线缺控件 {ctl}"
+# 红涨绿跌：涨用红（--k-up）、跌用绿（--k-down），与页面盈亏配色分开
+assert "--k-up: #dc2626" in zoom_html and "--k-down: #16a34a" in zoom_html, "K 线红涨绿跌配色缺失"
+
+print("静态页冒烟测试通过（资产遍历 / 进度条一致 / 隐私遮蔽 / 无 None / 悬停提示 / K 线周期与均线）")
