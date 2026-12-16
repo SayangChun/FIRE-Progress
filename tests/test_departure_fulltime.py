@@ -273,13 +273,8 @@ ok(
     f'{ft_proj["days_to_target"]} vs {data["projection"]["days_to_target"]}',
 )
 
-print("\n备选变体已移除")
-ok(
-    "配置里只剩 fulltime 一个变体，fulltime_mudanjiang 为 None",
-    data.get("fulltime_mudanjiang") is None,
-    str(data.get("fulltime_mudanjiang")),
-)
-ok("备选变体不改变 FIRE 目标", abs(data["fire"]["target_cny"] - target) < 0.01)
+print("\n全职变体唯一")
+ok("全职不改变 FIRE 目标", abs(data["fire"]["target_cny"] - target) < 0.01)
 
 print("\n三级门槛与主进度")
 svg = render_mod.dual_progress_svg(data, cfg)
@@ -341,10 +336,16 @@ ok(
 ok("README 不再出现「备选城市」小节", "阶段 A 备选城市" not in block)
 
 print("\n档位切换：月开销随 profile，目标随 target_profile")
-# 2026-11-05 起北京已排除，用牡丹江常规档验证同一不变量：
-# 临时试算「放宽到常规生活」时，月开销与门槛会变，但进度条分母不能跟着变。
+# 临时造一个放宽档验证同一不变量：房租 +¥1,319 → 月开销 ¥2,754；
+# 试算「放宽到常规生活」时月开销与门槛会变，但进度条分母不能跟着变。
 cfg_normal = cfgmod.load()
-cfg_normal["life_plan"]["profile"] = "mudanjiang-rent-normal"
+profiles = cfg_normal["life_plan"]["profiles"]
+temp_profile = copy.deepcopy(profiles["yunnan-rent-minimal"])
+for item in temp_profile["items"]:
+    if item["key"] == "rent":
+        item["monthly"] = 1719
+profiles["temp-normal"] = temp_profile
+cfg_normal["life_plan"]["profile"] = "temp-normal"
 data_normal = fire_mod.compute(
     cfg_normal, price=PRICE, sp500=T.SP500, ndx100=T.NDX, history=[]
 )

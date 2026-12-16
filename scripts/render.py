@@ -266,11 +266,6 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
         out.append(ft_block.strip())
         out.append("")
 
-    ft_block_mdj = _fulltime_block(data, cfg, key="fulltime_mudanjiang", primary=False)
-    if ft_block_mdj:
-        out.append(ft_block_mdj.strip())
-        out.append("")
-
     if cfg.display.get("show_life_plan", True):
         plan_block = _life_plan_block(data, cfg)
         if plan_block:
@@ -457,16 +452,6 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
                     f"{money(ftp['monthly_cny'], cfg)}），同一口径下 **{_horizon(ftp['days_to_target'])}**"
                     f"（{ftp['eta']}）。这是敏感性测算，不是承诺——它假设这份工作从现在就有。"
                 )
-                ftm = data.get("fulltime_mudanjiang") or {}
-                ftmp = ftm.get("projection") or {}
-                if ftmp.get("days_to_target"):
-                    out.append(">")
-                    out.append(
-                        f"> **备选情景：轻松工作（对照城市）**（净 {money(ftm['net_monthly_cny'], cfg)}/月，"
-                        f"盈余 {money(ftm['surplus_monthly_cny'], cfg)} 并入定投 → 月投 "
-                        f"{money(ftmp['monthly_cny'], cfg)}），同一口径下 **{_horizon(ftmp['days_to_target'])}**"
-                        f"（{ftmp['eta']}）。工资取 {money(ftm['hourly_wage'], cfg, decimals=0)}/h 保守占位，按实际岗位改。"
-                    )
         else:
             out.append(f"暂不可外推：{proj.get('reason') or '数据不足'}")
         out.append("")

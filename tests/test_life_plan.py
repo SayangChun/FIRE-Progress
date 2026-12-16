@@ -161,7 +161,14 @@ if len(profile_names) >= 2:
     # target_profile 钉住时，换「阶段 A 所在档位」不应改变目标——
     # 否则临时试算常规档会让进度条分母跟着跳。
     base_target = lifeplan_mod.summary(cfg)["target_cny"]
-    pinned = variant(**{"life_plan.profile": "mudanjiang-rent-normal"})
+    temp_profile = copy.deepcopy(cfg.life_plan["profiles"]["yunnan-rent-minimal"])
+    for item in temp_profile["items"]:
+        if item["key"] == "rent":
+            item["monthly"] = 1719  # 房租 +¥1,319 → 月开销 ¥2,754
+    pinned = variant(**{
+        "life_plan.profile": "temp-normal",
+        "life_plan.profiles.temp-normal": temp_profile,
+    })
     _, pinned_plan = lifeplan_mod.resolve_monthly(pinned)
     check(
         "target_profile 钉住时，换 profile 不改目标",

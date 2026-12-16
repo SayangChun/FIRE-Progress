@@ -719,8 +719,8 @@ def compute(
     net_monthly = (plan_summary or {}).get("net_monthly_expense", monthly)
     # ⚠️ 不工作门槛按 target_profile 算（默认 = 当前 profile，见 lifeplan.target_profile_name）。
     # 与 net_monthly 分开，避免「临时试算别的档位」把进度条分母一起拖走：
-    # 切到常规档（mudanjiang-rent-normal）时，月开销变 ¥2,754 用于门槛，
-    # 但 target 仍按玉溪极简档 ¥1,435 算 ¥111,627.91。
+    # 切到别的档位试算时，月开销用于出发门槛与阶段 A，
+    # 但 target 仍按玉溪基准档 ¥111,627.91 算。
     target_net = (plan_summary or {}).get("target_net_monthly_expense", net_monthly)
     target = target_cny(target_net, rate)
     # 完全 FIRE 门槛（2026-11-05）：完全不工作，不扣兼职收入。
@@ -776,22 +776,16 @@ def compute(
     # --- 全职情景（玉溪 + 独自租房）---
     # 只展示现金流与外推，**绝不进入 target_cny**：
     # 全职净收入 > 月开销，代进目标公式会得到负数，那个负数没有意义。
-    # 北京已排除，只保留玉溪一个口径。
-    # fulltime_mudanjiang 已从配置移除，读取为 None；保留这个键是为了让
-    # render/site 优雅降级，不破坏下游读取。
     fulltime = None
-    fulltime_mudanjiang = None
-    for _key, _slot in (("fulltime", "fulltime"), ("fulltime_mudanjiang", "fulltime_mudanjiang")):
-        ft = lifeplan_mod.fulltime_income(cfg, _key)
-        if not ft:
-            continue
+    ft = lifeplan_mod.fulltime_income(cfg, "fulltime")
+    if ft:
         # 阶段 A 个人月开销：默认等于完整月开销；若岗位包吃住，则扣除被覆盖的项
         # （房租/取暖/物业费/食品/饮用水），个人只付通讯、交通、探亲、医疗缓冲等。
         # ⚠️ 这一步只影响「阶段 A 盈余」的分母，**绝不改变 target_cny**（见下方不变量测试）。
-        _spec = ((cfg.get("fire") or {}).get(_key)) or {}
+        _spec = ((cfg.get("fire") or {}).get("fulltime")) or {}
         # 阶段 A 个人开销按「这个岗位所在城市」的 profile 算，不是按当前激活 profile。
         # 否则同一个岗位的盈余会随「你把 profile 切到哪」而变，看板上会莫名跳动。
-        # 2026-11-05 起不包吃住，走的正是 elif 分支：完整月开销 ¥1,435。
+        # 当前不包吃住，走的正是 elif 分支：完整月开销 ¥1,435。
         _spec_profile = _spec.get("life_plan_profile")
         if _spec.get("room_and_board_covered"):
             stage_a = lifeplan_mod.monthly_excluding(
@@ -803,7 +797,7 @@ def compute(
         else:
             stage_a = monthly
         _surplus = ft["net_monthly_cny"] - stage_a
-        _res = {
+        fulltime = {
             **ft,
             "monthly_expense": round(monthly, 2),
             "stage_a_monthly_expense": round(stage_a, 2),
@@ -812,10 +806,6 @@ def compute(
             "covered": _surplus >= 0,
             "projection": None,
         }
-        if _slot == "fulltime":
-            fulltime = _res
-        else:
-            fulltime_mudanjiang = _res
 
     # --- 本金 ---
     # 标普500：优先取 config 手工值，否则用 sp500-dca 仓库的累计投入（精确值）
@@ -886,23 +876,22 @@ def compute(
             er,
         )
 
-    for _ft in (fulltime, fulltime_mudanjiang):
-        if _ft is not None and proj is not None:
-            # 全职盈余只并入标普500 日投，其余定投额保持不变。
-            # 盈余 ≤ 0 时不并入——否则会静默拉长外推，看起来像「全职更慢」。
-            if _ft["surplus_monthly_cny"] > 0:
-                base_contrib = cfg.get("contribution") or {}
-                ft_contrib = dict(base_contrib)
-                ft_contrib["sp500_cny_per_day"] = float(
-                    base_contrib.get("sp500_cny_per_day") or 0.0
-                ) + _ft["surplus_monthly_cny"] * 12 / 365
-                _ft["projection"] = projection(
-                    remaining,
-                    price.get("usd_cny"),
-                    ft_contrib,
-                    _asset_values,
-                    er,
-                )
+    if fulltime is not None and proj is not None:
+        # 全职盈余只并入标普500 日投，其余定投额保持不变。
+        # 盈余 ≤ 0 时不并入——否则会静默拉长外推，看起来像「全职更慢」。
+        if fulltime["surplus_monthly_cny"] > 0:
+            base_contrib = cfg.get("contribution") or {}
+            ft_contrib = dict(base_contrib)
+            ft_contrib["sp500_cny_per_day"] = float(
+                base_contrib.get("sp500_cny_per_day") or 0.0
+            ) + fulltime["surplus_monthly_cny"] * 12 / 365
+            fulltime["projection"] = projection(
+                remaining,
+                price.get("usd_cny"),
+                ft_contrib,
+                _asset_values,
+                er,
+            )
 
     # --- 三个门槛 + 主进度（2026-11-05）---
     # 以前只有一条「不工作门槛」，实为咖啡师 FIRE（含兼职）。现在并列三条：
@@ -1066,7 +1055,6 @@ def compute(
             "reached": total >= full_fire_target,
         },
         "fulltime": fulltime,
-        "fulltime_mudanjiang": fulltime_mudanjiang,
         "sources": {
             "sp500": sp500.get("available", False),
         },

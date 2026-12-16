@@ -111,10 +111,9 @@ FIRE 目标资产 = 组合需覆盖 × 12 ÷ 提取率
 
 默认 `target_profile = profile`。阶段 A 只落在玉溪，
 两者正常情况下一致；但这个字段仍然**显式钉在 yunnan-rent-minimal 档**，原因是：
-临时切到常规档（`mudanjiang-rent-normal`，¥2,754）试算时，月开销会用于
-出发门槛与阶段 A 盈余，但进度条分母不能被试算值一起拖走。若不拆开，
-目标会从 ¥111,627.91 跳到 ¥479,721——那个数不是目标，
-是「常规档不工作」的假设值。
+临时切到别的档位（例如 WHV share 档）试算时，月开销会用于
+出发门槛与阶段 A 盈余，但进度条分母不能被试算值一起拖走。
+若不拆开，目标会跳到那个档位「不工作」的假设值——那不是真目标。
 
 代码落点：`lifeplan.target_profile_name()`；`summary()` 同时返回
 `net_monthly_expense`（当前城市）与 `target_net_monthly_expense`（基准城市），

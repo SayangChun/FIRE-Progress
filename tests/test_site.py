@@ -63,7 +63,7 @@ def fake_data() -> dict:
             },
         },
         "life_plan": {
-            "headline": "牡丹江 · 单人 · 租房 · 极简（当前基准方案）",
+            "headline": "玉溪 · 单人 · 租房 · 极简（当前基准方案）",
             "monthly_expense": 1371.0,
             "one_off_total": 1000.0,
             "groups": [
