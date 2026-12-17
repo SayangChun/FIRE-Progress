@@ -285,8 +285,13 @@ def _stablecoin_block(data: dict, cfg) -> str:
         "场外申购额度放开时大额申购；真买入标普500 时只是分子内部换形式，进度不会因此跳升。"
     )
     out.append(">")
+    sp500_day = float((cfg.get("contribution") or {}).get("sp500_cny_per_day") or 0.0)
+    if sp500_day > 0:
+        dca_txt = f"标普500 每日 ¥{sp500_day:g} 定投从人民币活钱里扣"
+    else:
+        dca_txt = "标普500 当前无定投，定投额见 `contribution`"
     out.append(
-        "> 标普500 每日 ¥20 定投从人民币活钱里扣，属分子内部划转；"
+        f"> {dca_txt}，属分子内部划转；"
         "活钱余额由本人不定期更新，所以短期看板读数会略滞后于实际扣款。"
     )
     notes = [

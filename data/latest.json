@@ -277,7 +277,7 @@
       0.3
     ],
     "in_range": false,
-    "note": "再平衡走场内标普500 ETF，不受场外每日 20 元限购约束"
+    "note": "再平衡走场内标普500 ETF，不受场外限购约束（摩根标普500A 每日 ¥1、C 类停止申购）"
   },
   "assets": {
     "total_cny": 29140.8,
@@ -402,7 +402,7 @@
     "cash_cny": {
       "value_cny": 2965.99,
       "snapshot_date": "2026-12-07",
-      "note": "余额宝活钱；日常花销与标普500 定投（¥20/天）从这里扣，余额有小幅变化，由本人不定期更新。已剔除支付宝小荷包（见应急储备）。",
+      "note": "余额宝活钱；日常花销与标普500 定投（¥1/天）从这里扣，余额有小幅变化，由本人不定期更新。已剔除支付宝小荷包（见应急储备）。",
       "included_in_assets": true
     },
     "emergency_reserve": {
@@ -520,11 +520,11 @@
     "note": null
   },
   "projection": {
-    "sp500_cny_per_day": 20.0,
+    "sp500_cny_per_day": 1.0,
     "ndx100_cny_per_day": 0.0,
     "usd_cny": 6.7073,
-    "daily_cny": 20.0,
-    "monthly_cny": 600.0,
+    "daily_cny": 1.0,
+    "monthly_cny": 30.0,
     "assets_cny": 25137.8,
     "weights": {
       "sp500": 0.0576,
@@ -537,22 +537,22 @@
     "scenarios": {
       "low": {
         "rate": 0.0289,
-        "days": 3292,
-        "eta": "2035-12-21"
+        "days": 14779,
+        "eta": "2067-06-03"
       },
       "base": {
         "rate": 0.0568,
-        "days": 2786,
-        "eta": "2034-08-02"
+        "days": 8466,
+        "eta": "2050-02-19"
       },
       "high": {
         "rate": 0.0639,
-        "days": 2683,
-        "eta": "2034-04-21"
+        "days": 7640,
+        "eta": "2047-11-16"
       }
     },
-    "days_to_target": 2786,
-    "eta": "2034-08-02",
+    "days_to_target": 8466,
+    "eta": "2050-02-19",
     "reason": null
   },
   "departure": {
@@ -648,11 +648,11 @@
     "surplus_monthly_cny": 1304.33,
     "covered": true,
     "projection": {
-      "sp500_cny_per_day": 62.88,
+      "sp500_cny_per_day": 43.88,
       "ndx100_cny_per_day": 0.0,
       "usd_cny": 6.7073,
-      "daily_cny": 62.88,
-      "monthly_cny": 1886.46,
+      "daily_cny": 43.88,
+      "monthly_cny": 1316.46,
       "assets_cny": 25137.8,
       "weights": {
         "sp500": 0.0576,
@@ -665,22 +665,22 @@
       "scenarios": {
         "low": {
           "rate": 0.0289,
-          "days": 1212,
-          "eta": "2030-04-11"
+          "days": 1683,
+          "eta": "2031-07-26"
         },
         "base": {
           "rate": 0.0568,
-          "days": 1134,
-          "eta": "2030-01-23"
+          "days": 1536,
+          "eta": "2031-03-01"
         },
         "high": {
           "rate": 0.0639,
-          "days": 1115,
-          "eta": "2030-01-04"
+          "days": 1503,
+          "eta": "2031-01-27"
         }
       },
-      "days_to_target": 1134,
-      "eta": "2030-01-23",
+      "days_to_target": 1536,
+      "eta": "2031-03-01",
       "reason": null
     }
   },
