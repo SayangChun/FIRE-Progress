@@ -488,14 +488,19 @@ def projection(
     sp500 = float(contrib.get("sp500_cny_per_day") or 0.0)
     ndx = float(contrib.get("ndx100_cny_per_day") or 0.0)
     fx = float(usd_cny or 0.0)
+    # 场外基金定投只在交易日扣款，每月约 22 个交易日（contribution.trading_days_per_month）。
+    # 月投额按交易日算；外推把日投额摊到自然日（× 交易日数 × 12 ÷ 365）再按天累加。
+    tdays = int(contrib.get("trading_days_per_month") or 22)
 
     daily = sp500 + ndx
+    daily_eff = daily * tdays * 12 / 365
     base = {
         "sp500_cny_per_day": round(sp500, 2),
         "ndx100_cny_per_day": round(ndx, 2),
+        "trading_days_per_month": tdays,
         "usd_cny": round(fx, 4),
         "daily_cny": round(daily, 2),
-        "monthly_cny": round(daily * 30, 2),
+        "monthly_cny": round(daily * tdays, 2),
     }
 
     if daily <= 0:
@@ -522,7 +527,7 @@ def projection(
     scenarios: dict[str, dict] = {}
     for name, suffix in (("low", "_low"), ("base", ""), ("high", "_high")):
         rate = sum(weights[k] * float(er.get(k + suffix) or 0.0) for k in values)
-        days = _days_to_target(remaining, start, daily, rate)
+        days = _days_to_target(remaining, start, daily_eff, rate)
         days_int = None if days is None else int(days)
         scenarios[name] = {
             "rate": round(rate, 4),
@@ -878,13 +883,15 @@ def compute(
 
     if fulltime is not None and proj is not None:
         # 全职盈余只并入标普500 日投，其余定投额保持不变。
+        # 盈余按月拿到，折成「每交易日金额」（÷ 每月交易日数）并入，与定投同口径。
         # 盈余 ≤ 0 时不并入——否则会静默拉长外推，看起来像「全职更慢」。
         if fulltime["surplus_monthly_cny"] > 0:
             base_contrib = cfg.get("contribution") or {}
+            tdays = int(base_contrib.get("trading_days_per_month") or 22)
             ft_contrib = dict(base_contrib)
             ft_contrib["sp500_cny_per_day"] = float(
                 base_contrib.get("sp500_cny_per_day") or 0.0
-            ) + fulltime["surplus_monthly_cny"] * 12 / 365
+            ) + fulltime["surplus_monthly_cny"] / tdays
             fulltime["projection"] = projection(
                 remaining,
                 price.get("usd_cny"),

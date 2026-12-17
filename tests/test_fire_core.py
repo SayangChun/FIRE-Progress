@@ -145,10 +145,11 @@ ok(
     abs(proj["daily_cny"] - (SP_DAY + NDX_DAY)) < 0.01,
     str(proj["daily_cny"]),
 )
+TD = int(CONTRIB.get("trading_days_per_month") or 22)
 ok(
-    "月定投额 = 日定投额 × 30（容差 0.5，日额已四舍五入到分）",
-    abs(proj["monthly_cny"] - proj["daily_cny"] * 30) < 0.5,
-    f'{proj["monthly_cny"]} vs {proj["daily_cny"] * 30:.2f}',
+    f"月定投额 = 日定投额 × 每月 {TD} 个交易日（容差 0.5，日额已四舍五入到分）",
+    abs(proj["monthly_cny"] - proj["daily_cny"] * TD) < 0.5,
+    f'{proj["monthly_cny"]} vs {proj["daily_cny"] * TD:.2f}',
 )
 _w = {k: v / sum(ASSETS.values()) for k, v in ASSETS.items()}
 _expect_rate = sum(_w[k] * float(ER[k]) for k in ASSETS)
@@ -165,13 +166,15 @@ ok(
     str({k: v["rate"] for k, v in proj["scenarios"].items()}),
 )
 only_dca = firemod.projection(185_828.10, FX, CONTRIB)
-# projection() 内部用未四舍五入的日定投额求解，daily_cny 展示值则保留到分，
-# 两者在整数天上可能差 1。用未取整的日额做基准，钉住「退化成纯定投」这个性质。
+# projection() 内部用未四舍五入的日均定投额求解（日投 × 交易日数 × 12 ÷ 365），
+# daily_cny 展示值则保留到分，两者在整数天上可能差 1。
+# 用未取整的日额做基准，钉住「退化成纯定投」这个性质。
 _daily_raw = SP_DAY + NDX_DAY
+_daily_eff = _daily_raw * TD * 12 / 365
 ok(
-    "不给资产时退化为纯定投（天数 = 剩余 ÷ 日定投）",
-    only_dca["days_to_target"] == int(185_828.10 / _daily_raw),
-    f'{only_dca["days_to_target"]} vs {int(185_828.10 / _daily_raw)}',
+    "不给资产时退化为纯定投（天数 = 剩余 ÷ 日均定投，日投按交易日摊到自然日）",
+    only_dca["days_to_target"] == int(185_828.10 / _daily_eff),
+    f'{only_dca["days_to_target"]} vs {int(185_828.10 / _daily_eff)}',
 )
 ok(
     "计入资产增值后，天数比纯定投更短",

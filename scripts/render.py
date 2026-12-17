@@ -427,7 +427,7 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
             bw_base = float(er_cfg.get("broker_wealth") or 0.0) * 100
             cash_base = float(er_cfg.get("cash_cny") or 0.0) * 100
             out.append(
-                "> 这不再是线性外推：定投按天累加，已有持仓按年化复利。差距全部来自收益率假设——"
+                "> 这不再是线性外推：定投按交易日折算成日均累加，已有持仓按年化复利。差距全部来自收益率假设——"
                 "权益类资产的「平均收益率」只是假设，真实路径先涨还是先跌会改变结果，上沿只能当参考。"
                 f"稳定币的 {sc_base:.2f}%（按分档利率与当前持仓加权）与活钱的 {cash_base:g}%、"
                 f"券商理财的 {bw_base:g}% 也都进了加权年化："

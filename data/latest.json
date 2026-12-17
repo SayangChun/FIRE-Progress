@@ -522,9 +522,10 @@
   "projection": {
     "sp500_cny_per_day": 1.0,
     "ndx100_cny_per_day": 0.0,
+    "trading_days_per_month": 22,
     "usd_cny": 6.7119,
     "daily_cny": 1.0,
-    "monthly_cny": 30.0,
+    "monthly_cny": 22.0,
     "assets_cny": 25114.84,
     "weights": {
       "sp500": 0.0578,
@@ -537,22 +538,22 @@
     "scenarios": {
       "low": {
         "rate": 0.0289,
-        "days": 14788,
-        "eta": "2067-06-13"
+        "days": 15661,
+        "eta": "2069-11-02"
       },
       "base": {
         "rate": 0.0568,
-        "days": 8470,
-        "eta": "2050-02-24"
+        "days": 8756,
+        "eta": "2050-12-07"
       },
       "high": {
         "rate": 0.0639,
-        "days": 7647,
-        "eta": "2047-11-24"
+        "days": 7880,
+        "eta": "2048-07-14"
       }
     },
-    "days_to_target": 8470,
-    "eta": "2050-02-24",
+    "days_to_target": 8756,
+    "eta": "2050-12-07",
     "reason": null
   },
   "departure": {
@@ -648,11 +649,12 @@
     "surplus_monthly_cny": 1304.33,
     "covered": true,
     "projection": {
-      "sp500_cny_per_day": 43.88,
+      "sp500_cny_per_day": 60.29,
       "ndx100_cny_per_day": 0.0,
+      "trading_days_per_month": 22,
       "usd_cny": 6.7119,
-      "daily_cny": 43.88,
-      "monthly_cny": 1316.46,
+      "daily_cny": 60.29,
+      "monthly_cny": 1326.33,
       "assets_cny": 25114.84,
       "weights": {
         "sp500": 0.0578,
@@ -665,22 +667,22 @@
       "scenarios": {
         "low": {
           "rate": 0.0289,
-          "days": 1683,
-          "eta": "2031-07-27"
+          "days": 1693,
+          "eta": "2031-08-06"
         },
         "base": {
           "rate": 0.0568,
-          "days": 1537,
-          "eta": "2031-03-03"
+          "days": 1545,
+          "eta": "2031-03-11"
         },
         "high": {
           "rate": 0.0639,
-          "days": 1504,
-          "eta": "2031-01-29"
+          "days": 1512,
+          "eta": "2031-02-06"
         }
       },
-      "days_to_target": 1537,
-      "eta": "2031-03-03",
+      "days_to_target": 1545,
+      "eta": "2031-03-11",
       "reason": null
     }
   },
