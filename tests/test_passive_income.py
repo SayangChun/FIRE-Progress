@@ -147,13 +147,13 @@ wc = sp_only["wall_chart"]
 ok("挂图有数据", wc is not None)
 if wc:
     ok("月收入 ¥2,200", close(wc["monthly_income_cny"], 2200.0, 0.01), str(wc["monthly_income_cny"]))
-    ok("月开销 ¥240", close(wc["monthly_expense_cny"], 240.0, 0.01), str(wc["monthly_expense_cny"]))
-    ok("月盈余 = 收入 − 开销", close(wc["monthly_surplus_cny"], 2200.0 - 240.0, 0.01))
+    ok("月开销 ¥300", close(wc["monthly_expense_cny"], 300.0, 0.01), str(wc["monthly_expense_cny"]))
+    ok("月盈余 = 收入 − 开销", close(wc["monthly_surplus_cny"], 2200.0 - 300.0, 0.01))
     ok(
         "投资收入与被动收入同源",
         close(wc["investment_monthly_cny"], sp_only["passive_income"]["monthly_cny"], 0.01),
     )
-    need = 240.0 * 12 / sp_only["passive_income"]["weighted_rate"]
+    need = 300.0 * 12 / sp_only["passive_income"]["weighted_rate"]
     ok("交叉点资产 = 月开销 × 12 ÷ 年化", close(wc["crossover_capital_cny"], need, 0.01))
     ok(
         "FIRE 目标不受挂图影响",

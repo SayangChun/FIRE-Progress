@@ -444,7 +444,7 @@ contribution:
 #    这里只写**现在真实发生**的钱；FIRE 目标、三个门槛、外推一律不读这里。
 current_situation:
   monthly_income_cny: 2200 # 当前月收入：生活费 + 外快
-  monthly_expense_cny: 240 # 当前月开销：实际花掉的
+  monthly_expense_cny: 300 # 当前月开销：实际花掉的（暂时）
 
 # ------------------------------------------------------------
 display:
