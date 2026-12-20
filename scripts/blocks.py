@@ -21,10 +21,7 @@ def _warnings_block(warnings: list[str]) -> str:
 
 
 def _freshness(sp500: dict, stablecoin: dict | None = None) -> str:
-    """数据新鲜度：明确告诉读者「持仓和稳定币都不是实时数据」。
-
-    稳定币改由下面的「稳定币明细」自己标快照日期。
-    """
+    """数据新鲜度：持仓与稳定币都不是实时数据。"""
     parts = []
     if sp500.get("latest_nav_date"):
         parts.append(f"**基金净值日**：{sp500['latest_nav_date']}")
@@ -34,14 +31,7 @@ def _freshness(sp500: dict, stablecoin: dict | None = None) -> str:
 
 
 def _fulltime_block(data: dict, cfg, key: str = "fulltime", primary: bool = True) -> str:
-    """全职情景：阶段 A 的现金流。
-
-    ⚠️ 这一节不参与 FIRE 目标。全职净收入大于月开销，代进
-    (月开销 − 净收入) × 12 ÷ 提取率 会得到负数——负数不是「超额完成」，
-    是那个公式在这里没有答案。所以只展示：净收入、月盈余、达标会提前多久。
-
-    变体不存在时返回空串，调用方跳过。
-    """
+    """阶段 A 全职情景：只做现金流展示，绝不参与 FIRE 目标。"""
     ft = data.get(key)
     if not ft:
         return ""
@@ -53,20 +43,18 @@ def _fulltime_block(data: dict, cfg, key: str = "fulltime", primary: bool = True
     out.append("")
     out.append(
         f"**{money(ft['hourly_wage'], cfg, decimals=0)}/小时 × "
-        f"{ft['hours_per_week']:.0f} 小时/周 = 毛收入 {money(ft['gross_monthly_cny'], cfg)}/月**，"
-        f"扣交通 {money(ft['transport_cny'], cfg)}、餐食 {money(ft['meal_cny'], cfg)}、"
-        f"装备 {money(ft['gear_cny'], cfg)}，净 **{money(ft['net_monthly_cny'], cfg)}/月**。"
+        f"{ft['hours_per_week']:.0f} 小时/周**，扣交通、餐食与装备后净 "
+        f"**{money(ft['net_monthly_cny'], cfg)}/月**。"
         f"月开销 {money(ft.get('stage_a_monthly_expense') or ft['monthly_expense'], cfg)}，"
         f"**盈余 {money(ft['surplus_monthly_cny'], cfg)}**"
-        f"（等效时薪 {money(ft['effective_hourly_cny'], cfg, decimals=2)}，"
-        f"每月占用 {ft['occupied_hours_per_month']:.0f} 小时）。"
+        f"（等效时薪 {money(ft['effective_hourly_cny'], cfg, decimals=2)}）。"
     )
     out.append("")
 
     proj = ft.get("projection")
     if proj and proj.get("eta"):
         out.append(
-            f"> 盈余若从现在起并入定投（月投 {money(proj['monthly_cny'], cfg)}），"
+            f"> 盈余若并入定投（月投 {money(proj['monthly_cny'], cfg)}），"
             f"按基准年化 **{proj['weighted_rate'] * 100:.2f}%** 外推，约 "
             f"**{proj['days_to_target'] / 365:.2f} 年**后达到咖啡师 FIRE 门槛（{proj['eta']}）；"
             f"不做全职则 {data['projection']['days_to_target'] / 365:.2f} 年"
@@ -74,29 +62,23 @@ def _fulltime_block(data: dict, cfg, key: str = "fulltime", primary: bool = True
         )
         out.append(">")
         out.append(
-            "> ⚠️ 敏感性测算，不是承诺：假设这份工作今天就有、盈余全部存下"
-            "（实际要到 2029-06 毕业才可能开始）。全职**不改变** FIRE 目标，只影响「多久到」。"
+            "> ⚠️ 敏感性测算，不是承诺：假设这份工作从现在就有、盈余全部存下。"
+            "全职**不改变** FIRE 目标，只影响「多久到」。"
         )
         if not primary:
             out.append(">")
-            out.append("> ⚠️ 这是备选情景，尚未取代主口径；工资取轻松岗的保守占位，按实际岗位改。")
+            out.append("> ⚠️ 备选情景，尚未取代主口径。")
     out.append("")
     out.append("</details>")
     return "\n".join(out)
 
 
 def _life_plan_block(data: dict, cfg) -> str:
-    """FIRE 后月开销明细：让「目标资产」的来历可追溯。
-
-    一张表列完 17 项，分类只在每类第一行出现，不再分四张小表——
-    同样的信息，行数少一半。
-    金额不做隐私遮蔽：这是未来生活预算，不是持仓金额。
-    """
+    """FIRE 后月开销明细：让「目标资产」的来历可追溯。"""
     plan = data.get("life_plan")
     if not plan or not plan.get("groups"):
         return ""
 
-    total = plan["monthly_expense"] or 1
     n_items = sum(len(g["items"]) for g in plan["groups"])
     out: list[str] = []
 
@@ -151,11 +133,6 @@ def _life_plan_block(data: dict, cfg) -> str:
         else "`FIRE 目标 = 月开销 × 12 ÷ 提取率`"
     )
     out.append(
-        "> 只扣上班多出来的开销：餐食算的是「在外面吃比在家做贵多少」，"
-        "家里那顿已经算在食品里，全额扣等于把生活费算两遍。"
-    )
-    out.append(">")
-    out.append(
         f"> 月开销 = 各项相加，{formula}。每项依据见 "
         "[config.yaml](config.yaml) 与 [docs/FIRE-LIFE-PLAN.md](docs/FIRE-LIFE-PLAN.md)。"
     )
@@ -166,15 +143,7 @@ def _life_plan_block(data: dict, cfg) -> str:
 
 
 def _stablecoin_block(data: dict, cfg) -> str:
-    """手动维护资产明细：稳定币（USD 计价）+ 券商理财 + 人民币活钱 + 应急储备，都计入分子。
-
-    边界必须跟着数字一起出现：
-      1. 稳定币以美元计价，按实时汇率折人民币——汇率波动会真实改变完成度；
-      2. 活动年化不是长期保证收益，基准按分档利率与当前持仓加权算出，
-         下沿是活动结束后的保守假设；
-      3. 券商理财按约定年化逐日计提，**计提不等于到账**，且不是存款、没有存款保险；
-      4. 四项都由本人手动报数，不是实时余额；应急储备与券商理财按日推算。
-    """
+    """手动维护资产明细：稳定币 + 券商理财 + 人民币活钱 + 应急储备，都计入分子。"""
     assets = data.get("assets") or {}
     sc = assets.get("stablecoin")
     broker = assets.get("broker_wealth")
@@ -186,15 +155,13 @@ def _stablecoin_block(data: dict, cfg) -> str:
     out: list[str] = []
     out.append("<details>")
     out.append(
-        "<summary>手动维护资产明细 · 稳定币、券商理财、活钱与应急储备（均计入分子）</summary>"
+        "<summary>手动资产明细 · 稳定币、券商理财、活钱与应急储备（均计入分子）</summary>"
     )
     out.append("")
     if sc:
         out.append("| 币种 | 数量 | 折人民币 |")
         out.append("| --- | ---: | ---: |")
         for row in sc["holdings"]:
-            # 数量保留 2 位小数：手动报数可能带零头（如 503.42 / 502.07），
-            # 取整到个位会把「502.07 显示成 502」，账面就不是实际持仓了。
             out.append(
                 f"| {row['asset']} | {row['amount']:,.2f} | {money(row['value_cny'], cfg)} |"
             )
@@ -204,9 +171,8 @@ def _stablecoin_block(data: dict, cfg) -> str:
         )
         out.append("")
         out.append(
-            f"按 USD/CNY = {sc['usd_cny']:.4f} 折算（USDT / USDC 按 1:1 锚定美元，"
-            f"未计脱锚与买卖价差；快照 {sc.get('snapshot_date') or '—'}，手动报数）。"
-            "**汇率变动会真实改变完成度**，这是它和其他资产最大的不同。"
+            f"按 USD/CNY = {sc['usd_cny']:.4f} 折算（USDT / USDC 按 1:1 锚定美元，未计脱锚与价差；"
+            f"快照 {sc.get('snapshot_date') or '—'}）。**汇率变动会真实改变完成度。**"
         )
         out.append("")
     if broker:
@@ -217,12 +183,8 @@ def _stablecoin_block(data: dict, cfg) -> str:
             f"{money(broker['accrued_cny'], cfg)}"
             f"（持有 {broker['accrued_days']}/{broker['term_days']} 天，"
             f"{broker.get('maturity_date') or '—'} 到期）。"
-        )
-        out.append("")
-        out.append(
-            "> 券商理财按日计提利息，比「到期才跳一笔」更接近事实；但**计提只改账面值、"
-            "不代表已到账**，提前赎回可能拿不到全部利息。到期后计提自动停止并触发告警。"
-            "⚠️ 它不是存款：没有存款保险，兑付取决于发行方，信用风险没有进模型。"
+            "计提只改账面值、不代表已到账；到期自动停计并告警。"
+            "⚠️ 不是存款：没有存款保险，信用风险未进模型。"
         )
         out.append("")
     if cash:
@@ -237,17 +199,10 @@ def _stablecoin_block(data: dict, cfg) -> str:
             f"＝快照 {money(emergency['base_cny'], cfg)}（{emergency.get('snapshot_date') or '—'}）"
             f"＋ ¥{emergency['daily_yield_cny']:g}/天 × {emergency['accrued_days']} 天"
             f"（已累计 {money(emergency['accrued_cny'], cfg)}）。"
-        )
-        out.append("")
-        out.append(
-            "> 应急储备是垫付用的底钱，正常情况下不动；它原本混在人民币活钱里，"
-            "2026-12-03 起单列。余额按每日 ¥0.2 自动推算，所以不用每天改；"
-            "取出或小荷包收益变动时须改 config 的快照。"
+            "垫付金，正常不动；取出或收益变动时改 config 快照。"
         )
         out.append("")
     er_cfg = cfg.get("expected_return") or {}
-    # 稳定币的基准年化由分档利率按当前持仓加权算出（见 fire._blended_yield），
-    # 配置里的值只是没配档位时的兜底——所以优先读 data 里的实际值。
     sc_base = (
         float(sc["effective_rate"])
         if sc and sc.get("effective_rate") is not None
@@ -268,41 +223,18 @@ def _stablecoin_block(data: dict, cfg) -> str:
     cash_high = float(er_cfg.get("cash_cny_high") or 0.0) * 100
     bw_rate = float(er_cfg.get("broker_wealth") or 0.0) * 100
     out.append(
-        f"> 稳定币放在交易所活期理财，按分档利率**按当前持仓加权**算，"
-        f"实际年化 **{sc_base:.2f}%**，区间 {sc_low:g}–{sc_high:g}%："
-        "每个币种前 500u 走 10% 固定年化、超出部分约 2%，"
-        f"所以持仓一旦跨过 500u/币，混合年化会往下走；"
-        f"下沿 {sc_low:g}% 是活动结束后的保守假设。"
-        f"券商理财按约定年化 **{bw_rate:g}%** 计提（合同条款，不是市场假设）。"
-        f"人民币活钱按 **{cash_base:g}%** 保守取值（区间 {cash_low:g}–{cash_high:g}%）。"
-    )
-    out.append(">")
-    out.append(
-        "> 四笔钱都**计入分子**：已进上面的资产构成表、三个门槛、完成度与达成年限外推。"
-        "稳定币、券商理财与活钱还参与「每小时被动收入」的加权年化；应急储备不参与——"
-        "它是垫付金，不按投资收益率假设去推算收益，只按每天 ¥0.2 的实际利息增长。"
-        "它们可随时变现（券商理财须等到期），用于在标普500 显著回撤时场内加仓或"
-        "场外申购额度放开时大额申购；真买入标普500 时只是分子内部换形式，进度不会因此跳升。"
+        f"> 预期年化：稳定币按分档利率加权 **{sc_base:.2f}%**（每币前 500u 10%、超出约 2%；"
+        f"区间 {sc_low:g}–{sc_high:g}%，下沿是活动结束后的假设）；"
+        f"券商理财按约定 **{bw_rate:g}%**；活钱按 **{cash_base:g}%**（{cash_low:g}–{cash_high:g}%）。"
+        "应急储备不计入加权。"
     )
     out.append(">")
     sp500_day = float((cfg.get("contribution") or {}).get("sp500_cny_per_day") or 0.0)
     if sp500_day > 0:
-        dca_txt = f"标普500 每日 ¥{sp500_day:g} 定投从人民币活钱里扣"
+        dca_txt = f"标普500 每日 ¥{sp500_day:g} 定投从活钱里扣"
     else:
-        dca_txt = "标普500 当前无定投，定投额见 `contribution`"
-    out.append(
-        f"> {dca_txt}，属分子内部划转；"
-        "活钱余额由本人不定期更新，所以短期看板读数会略滞后于实际扣款。"
-    )
-    notes = [
-        sc.get("note") if sc else None,
-        broker.get("note") if broker else None,
-        cash.get("note") if cash else None,
-    ]
-    for n in notes:
-        if n:
-            out.append(">")
-            out.append(f"> {n}")
+        dca_txt = "标普500 当前无定投"
+    out.append(f"> 四笔钱都计入分子；{dca_txt}，属池内划转。活钱余额不定期更新，读数可能略滞后。")
     out.append("")
     out.append("</details>")
     out.append("")
@@ -310,20 +242,12 @@ def _stablecoin_block(data: dict, cfg) -> str:
 
 
 def _passive_income_block(data: dict, cfg) -> str:
-    """每小时被动收入 = 当前持仓 × 预期年化回报 ÷ 8760。
-
-    这一节的重点不是那个数字，而是它的边界，两句话必须跟着数字一起出现：
-      1. 它是**假设**推出来的——换一组假设，加权年化会明显变化；
-      2. 它和提取率**不是一回事**——预期回报是「平均能涨多少」，
-         提取率是「能安全花多少」，把前者当后者用会在第一个熊市击穿本金。
-    否则读者只会记住那个偏大的数。
-    """
+    """每小时被动收入 = 当前持仓 × 预期年化回报 ÷ 8760（不参与 FIRE 目标）。"""
     pi = data.get("passive_income")
     if not pi or not pi.get("assets"):
         return ""
 
     rows = pi["assets"]
-    # 清仓后主界面不列出零市值资产：口径不变（JSON 里仍保留该块），只是不展示。
     shown = [r for r in rows if r["value_cny"] > 0]
     hourly = pi["hourly_cny"]
     rate = pi["weighted_rate"] or 0.0
@@ -353,17 +277,12 @@ def _passive_income_block(data: dict, cfg) -> str:
     out.append("")
     if pi.get("coverage") is not None:
         out.append(
-            f"> 按当前持仓，这笔被动收入相当于月开销的 **{pi['coverage'] * 100:.1f}%**"
+            f"> 相当于月开销的 **{pi['coverage'] * 100:.1f}%**"
             f"（月开销 {money(pi['monthly_expense'], cfg)}）。"
+            "这是按假设算出来的数，不是承诺；假设见 `config.yaml` 的 `expected_return`，"
+            "不影响 FIRE 目标。"
         )
         out.append(">")
-
-    out.append(
-        "> 这是按假设算出来的数，不是承诺。"
-        f"加权年化 {rate * 100:.1f}% 由各资产按市值加权得到，假设写在 "
-        "`config.yaml` 的 `expected_return` 段，改它不影响 FIRE 目标。"
-    )
-    out.append(">")
 
     low_desc = "、".join(
         f"{r['label']} {r['rate_low'] * 100:.0f}%" for r in shown if r.get("rate_low") is not None
@@ -372,68 +291,34 @@ def _passive_income_block(data: dict, cfg) -> str:
         f"{r['label']} {r['rate_high'] * 100:.0f}%" for r in shown if r.get("rate_high") is not None
     )
     if pi.get("hourly_low_cny") is not None and pi.get("hourly_high_cny") is not None:
-        # 权重要现算，不能写死——仓位结构一变，这句解释就跟着错。
         top = max(shown, key=lambda r: r["weight"]) if shown else None
         if top and top["weight"] >= 0.8:
-            why = (
-                f"因为 **{top['weight'] * 100:.0f}% 的仓位压在{top['label']}上**，"
-                "这个数字的软肋是权重，不是回报率。"
-            )
+            why = f"区间主要受权重最大的{top['label']}影响。"
         elif top and top["key"] == "broker_wealth":
-            sc_row = next((r for r in shown if r["key"] == "stablecoin"), None)
-            sc_txt = (
-                f"稳定币那 {sc_row['weight'] * 100:.0f}% 的活动利率（{sc_row['rate'] * 100:.2f}%）"
-                f"一旦结束就掉到 {sc_row['rate_low'] * 100:g}%"
-                if sc_row and sc_row.get("rate_low") is not None
-                else "稳定币那部分的活动利率一旦结束就会掉下来"
-            )
-            why = (
-                f"因为 **{top['weight'] * 100:.0f}% 的仓位压在{top['label']}上**，"
-                f"它的 {top['rate'] * 100:g}% 是合同条款、三档同值，本身不会摆；"
-                f"区间宽度主要来自{sc_txt}——那不是市场波动，是活动存废。"
-            )
+            why = "区间宽度主要来自稳定币的活动利率（结束就掉到下限），不是市场波动。"
         elif top and top["key"] == "stablecoin":
-            er_cfg = cfg.get("expected_return") or {}
-            sc_base = float(er_cfg.get("stablecoin") or 0.0) * 100
-            sc_low = float(er_cfg.get("stablecoin_low") or 0.0) * 100
-            sc_high = float(er_cfg.get("stablecoin_high") or 0.0) * 100
-            why = (
-                f"因为 **{sc_base:g}% 是交易所限额活动的活期理财利率**，只覆盖限额内部分："
-                f"悲观档把它换成活动结束后按 {sc_low:g}% 的保守假设，"
-                f"乐观档仍按 {sc_high:g}% 封顶。区间宽度主要来自活动利率的存废，不是市场波动。"
-            )
+            why = "区间宽度主要来自活动利率的存废，不是市场波动。"
         else:
-            why = (
-                "因为各资产的回报率假设本身就宽：权益类没有可锚定的现金流，"
-                "长期回报率只能给一个区间，不是能算出来的数。"
-            )
+            why = "区间来自各资产回报率假设本身的不确定性。"
         out.append(
-            f"> 区间来自各资产自己的假设：悲观（{low_desc}）每小时 "
+            f"> 区间：悲观（{low_desc}）每小时 "
             f"{money(pi['hourly_low_cny'], cfg, decimals=3)}，乐观（{high_desc}）"
             f"{money(pi['hourly_high_cny'], cfg, decimals=3)}。{why}"
         )
         out.append(">")
 
     out.append(
-        f"> 也别把 {rate * 100:.1f}% 当成能花的钱。预期回报是「平均能涨多少」，"
-        f"提取率是「能安全花多少」：按 {pi['withdrawal_rate'] * 100:.1f}% 提取率算，"
-        f"同样这笔资产每小时 {money(pi['hourly_at_withdrawal_cny'], cfg, decimals=3)}、"
-        f"每月 {money(pi['monthly_at_withdrawal_cny'], cfg)}。"
-    )
-    out.append(">")
-    out.append(
-        "> 差额是给波动留的：平均回报为正，但路径上先腰斩一次，"
-        "按平均回报安排支出就会在中途卖掉筹码。权益类单年大幅回撤并不罕见，两个数要一起看。"
+        f"> 别把 {rate * 100:.1f}% 当成能花的钱：预期回报是「平均能涨多少」，"
+        f"提取率是「能安全花多少」。按 {pi['withdrawal_rate'] * 100:.1f}% 提取率，"
+        f"同样资产每小时 {money(pi['hourly_at_withdrawal_cny'], cfg, decimals=3)}、"
+        f"每月 {money(pi['monthly_at_withdrawal_cny'], cfg)}。差额是给波动留的。"
     )
     out.append("")
     return "\n".join(out)
 
 
 def whv_verdict(total: float, th: dict, dep: dict | None, cfg) -> str:
-    """把「回国本金」翻译成它站在哪条线前。
-
-    README 与静态页共用同一个判定，避免两处对同一个数给出不同结论。
-    """
+    """把「回国本金」翻译成它站在哪条线前。README 与静态页共用。"""
     full = float(th.get("full_cny") or 0.0)
     coffee = float(th.get("coffee_cny") or 0.0)
     if full > 0 and total >= full:
@@ -454,13 +339,7 @@ def whv_verdict(total: float, th: dict, dep: dict | None, cfg) -> str:
 
 
 def _whv_block(data: dict, cfg) -> str:
-    """毕业后 WHV 路径：海外积累期能攒多少，回国时够不够门槛。
-
-    ⚠️ 这一节**不参与 FIRE 计算**：那笔钱还没挣到，不进分子、不进完成度、
-       不进外推。它只回答「毕业后这几年值不值」和「回国时站在哪条线前」。
-
-    两个国家是**并列备选**，不是先后——所以表里并列摆着，不排先后顺序。
-    """
+    """毕业后 WHV 路径：不参与 FIRE 计算，只回答「回国时站在哪条线前」。"""
     whv = data.get("whv")
     if not whv or not whv.get("routes"):
         return ""
@@ -500,7 +379,6 @@ def _whv_block(data: dict, cfg) -> str:
             )
         out.append("")
 
-    # 结论按路线分组说，避免把两条路线混成一个数字。
     by_route: dict[str, list[dict]] = {}
     for r in rows:
         by_route.setdefault(r["route"], []).append(r)
@@ -512,10 +390,8 @@ def _whv_block(data: dict, cfg) -> str:
         verdict = whv_verdict(r["total_cny"], th, dep, cfg)
         bullets.append(
             f"**澳大利亚 462 三年**：中性档回国约 **{money(r['total_cny'], cfg)}**，"
-            f"{verdict}——"
-            "这是唯一能靠一段积累期把咖啡师 FIRE 一次做完的路线。"
+            f"{verdict}——唯一能靠一段积累期把咖啡师 FIRE 一次做完的路线。"
         )
-    # 下沿单独说一句：只讲中性档会让读者把它当保底，最差那一档才是「能不能接受」的分界。
     au_cons = next(
         (
             s
@@ -531,23 +407,20 @@ def _whv_block(data: dict, cfg) -> str:
         verdict = whv_verdict(au_cons["total_cny"], th, dep, cfg)
         bullets.append(
             f"**下沿**：澳洲三年按「{au_cons['label']}」档只有 "
-            f"**{money(au_cons['total_cny'], cfg)}**，{verdict}——"
-            "农场计件遇上淡季就是这个量级，中性档不是保底。"
+            f"**{money(au_cons['total_cny'], cfg)}**，{verdict}——中性档不是保底。"
         )
     if nz_rows:
         r = max(nz_rows, key=lambda x: x["months"])
         verdict = whv_verdict(r["total_cny"], th, dep, cfg)
         bullets.append(
             f"**新西兰 WHV 最长 {r['months']} 个月**：中性档约 **{money(r['total_cny'], cfg)}**，"
-            f"{verdict}——"
-            "它攒的是一笔启动金，不是一整条 FIRE；回国后仍要靠工作接上。"
+            f"{verdict}——攒的是启动金，不是一整条 FIRE。"
         )
     if best and best.get("route"):
         verdict = whv_verdict(best["total_cny"], th, dep, cfg)
         bullets.append(
             f"**上限**：{best['label']} {best['months']} 个月按「{best['scenario_label']}」档，"
-            f"回国约 **{money(best['total_cny'], cfg)}**，{verdict}。"
-            "那要同时满足时薪、工时、周数都往好里走，当参考、不当计划。"
+            f"回国约 **{money(best['total_cny'], cfg)}**，{verdict}。参考，不当计划。"
         )
     if bullets:
         out.append("> " + bullets[0])
@@ -556,7 +429,6 @@ def _whv_block(data: dict, cfg) -> str:
             out.append("> " + b)
         out.append("")
 
-    # 四档明细折叠：数字要可追溯，但不占版面。
     detail: list[str] = []
     detail.append("<details>")
     detail.append("<summary>四档情景明细（时薪 × 周工时 × 工作周数 → 净攒 → 回国本金）</summary>")
@@ -586,43 +458,30 @@ def _whv_block(data: dict, cfg) -> str:
     ]
     if lost:
         detail.append(
-            f"> super（澳洲雇主强制养老金）三年蒸发约 "
-            f"{money(min(lost), cfg)}–{money(max(lost), cfg)}："
-            "雇主缴的 11.5% 不在到手工资里，离境经 DASP 只能拿回约 35%。"
-            "这笔钱不算进上面的净攒，否则会把到手钱算多。"
+            f"> super（澳洲强制养老金）三年蒸发约 {money(min(lost), cfg)}–{money(max(lost), cfg)}，"
+            "不计入净攒。一次性成本已扣：签证、机票、雅思/体检/材料、强制保险（延期费只在延期时计）。"
         )
-        detail.append(">")
-    detail.append(
-        "> 一次性成本已扣：签证、往返机票、雅思/体检/材料、强制保险，"
-        "延期费只在真的延到 15 个月时才计。不含 super。"
-    )
-    detail.append("")
+        detail.append("")
     detail.append("</details>")
     out.extend(detail)
     out.append("")
 
     out.append(
-        "> ⚠️ **这笔钱没有进看板。** 它是「毕业后可能挣到」的钱，还没挣到，"
-        "所以不进分子、不进完成度、不进外推——看板上的完成度仍然只算现在手里的资产。"
-        "上面所有数字都是估算：汇率会动、找工有淡旺季、工时受体力与签证限制，"
-        "四档的意义是给出量级，不是预测。"
+        "> ⚠️ **这笔钱没有进看板**：还没挣到，不进分子、完成度与外推。"
+        "上面都是估算，四档只给量级。"
     )
     out.append(">")
     out.append(
         "> ⚠️ **澳洲 462 要抽签**：2024 年 34,161 人申请 5,000 名额（14.64%），"
         "2025 年注册 13.9 万（不足 8%），连抽三年累计约 22%–38%——"
-        "大概率抽不中，所以「都没成」那条分支才是基线，不是意外。"
+        "大概率抽不中，「都没成」才是基线。"
     )
     out.append("")
     return "\n".join(out)
 
 
 def _wall_chart_block(data: dict, cfg) -> str:
-    """《要钱还是要生活》挂图：当前真实收支 + 投资收入三条线。
-
-    ⚠️ 与 FIRE 口径隔离：数字来自 current_situation（现在），
-    不是 life_plan（FIRE 后的设想）。不参与任何目标计算。
-    """
+    """《要钱还是要生活》挂图：当前真实收支 + 投资收入三条线（不参与目标计算）。"""
     wc = data.get("wall_chart")
     if not wc or not cfg.display.get("show_wall_chart", True):
         return ""
@@ -642,17 +501,15 @@ def _wall_chart_block(data: dict, cfg) -> str:
     wd_line = ""
     if wd is not None and wd_rate:
         wd_line = (
-            "　⚠️ 预期年化是「平均能涨多少」，不是「能安全花多少」："
-            f"按 {wd_rate * 100:.1f}% 提取率，同样资产每月只有 {money(wd, cfg)}。"
+            f"　⚠️ 按 {wd_rate * 100:.1f}% 提取率，同样资产每月只有 {money(wd, cfg)}。"
         )
 
     out: list[str] = []
     out.append("### 挂图（当前实际收支）")
     out.append("")
     out.append(
-        "> 《要钱还是要生活》第 5 步：把钱画在墙上——月收入、月开销、投资收入三条线，"
-        "投资收入追上开销的地方就是「交叉点」。这里用**现在真实发生**的收支，"
-        "不是上面 FIRE 后的设想生活；这一节不参与任何目标计算。"
+        "> 《要钱还是要生活》第 5 步：月收入、月开销、投资收入三条线，"
+        "投资收入追上开销处就是「交叉点」。用**现在真实发生**的收支，不参与任何目标计算。"
     )
     out.append("")
     out.append("![挂图：当前实际收支](reports/wall_chart.svg)")
@@ -670,8 +527,7 @@ def _wall_chart_block(data: dict, cfg) -> str:
     out.append(
         f"> 交叉点：投资收入要覆盖 {money(wc['monthly_expense_cny'], cfg)}/月，"
         f"按 {rate_txt} 需资产 **{cross_txt}**；当前 {money(wc['current_capital_cny'], cfg)}，"
-        f"约 **{pct_txt}**。图中收入/开销是当前值画成水平线；"
-        "投资收入线由历史资产按当前预期年化折算，是反事实、不是历史实测收益。"
+        f"约 **{pct_txt}**。投资收入线按当前预期年化折算历史资产，是反事实、不是实测收益。"
         f"{wd_line}"
     )
     out.append("")

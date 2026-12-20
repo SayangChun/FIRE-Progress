@@ -71,19 +71,13 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
         out.append("![FIRE 进度曲线](reports/curve.svg)")
         out.append("")
         out.append(
-            "> 三条线回答三个问题：**出发门槛**（能不能走，主进度）= 医疗应急 + 空窗期月开销；"
-            "**咖啡师 FIRE**（有兼职）= (月开销 − 兼职净收入) × 12 ÷ 提取率；"
-            "**完全 FIRE**（完全不工作）= 月开销 × 12 ÷ 提取率。别把它们混成一个百分比。"
+            "> 三条线分别回答：**能不能走**（出发门槛，主进度 = 医疗应急 + 空窗期月开销）、"
+            "**能不能只做兼职**（咖啡师 FIRE）、**能不能完全不工作**（完全 FIRE）。"
+            "每个点按 `data/history.json` 原值连线，不回填；竖虚线是目标变化日，台阶来自分母。"
         )
         out.append(">")
         out.append(
-            "> 每个点是当天的完成度原值，按 `data/history.json` 连线，不回填、不重算。"
-            "竖虚线是口径调整日——那天目标变了，所以出现台阶。"
-        )
-        out.append(">")
-        out.append(
-            "> ⚠️ 出发门槛不含行情，只由医疗应急、空窗期月开销决定；"
-            "没有对应字段的早期记录按当前门槛折算，是**反事实**，不是历史实测。"
+            "> ⚠️ 出发门槛不含行情；早期记录缺字段时按当前门槛折算，是反事实，不是历史实测。"
         )
         cap_note = str(cfg.display.get("capital_change_note") or "").strip()
         if cap_note:
@@ -91,9 +85,6 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
             out.append(f"> ⚠️ {cap_note}")
         out.append("")
 
-    # 资产走势紧跟进度曲线：两张图讲同一件事的两个尺度——
-    # 上一张是「资产 ÷ 门槛」的百分比，这一张是「账面值本身」的金额。
-    # 百分比被门槛拉平了起伏，金额才看得出入金、回撤和口径台阶。
     if cfg.display.get("show_assets_curve", True) and history:
         rows = sorted(
             (r for r in history if r.get("total_cny") is not None),
@@ -116,14 +107,14 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
             mid_txt = f"，中间 {anchors[0]['date']} 有一笔孤立记录" if anchors else ""
             if has_origin:
                 out.append(
-                    f"> 上面那张画的是「资产 ÷ 门槛」，这张画的是**账面值本身**。"
+                    f"> 画的是**账面值本身**（上一张画的是资产 ÷ 门槛）。"
                     f"起点 {origin_date}（无记录）{mid_txt}，逐日实测从 "
                     f"{money(rows[0]['total_cny'], cfg, decimals=0)}（{rows[0]['date']}）"
                     f"到 {last_txt}（{rows[-1]['date']}）。"
                 )
             else:
                 out.append(
-                    f"> 上面那张画的是「资产 ÷ 门槛」，这张画的是**账面值本身**："
+                    f"> 画的是**账面值本身**（上一张画的是资产 ÷ 门槛）："
                     f"从 {money(rows[0]['total_cny'], cfg, decimals=0)}（{rows[0]['date']}）"
                     f"到 {last_txt}（{rows[-1]['date']}）。"
                 )
@@ -134,15 +125,9 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
                 - _date.fromisoformat(origin_date)
             ).days
             out.append(
-                f"> ⚠️ **{origin_date} 到 {rows[0]['date']} 之间没有逐日记账**，"
-                f"起点按 {money(origin_cny, cfg, decimals=0)} 起算是**假设不是实测**："
-                "画成虚线、不填面积。直线不代表匀速增长，只是没有别的信息。"
-            )
-            out.append(">")
-            out.append(
-                f"> ⚠️ 横轴**按真实时间长度**画（一天就是一像素），"
-                f"那 {gap_days} 天占了大半宽度，{len(rows)} 天实测缩成右边一条窄带——"
-                "曲线形态看不清是正常的，细节请看上面的进度曲线。"
+                f"> ⚠️ {origin_date} 到 {rows[0]['date']} 之间没有逐日记账（{gap_days} 天），"
+                f"起点按 {money(origin_cny, cfg, decimals=0)} 起算是**假设**：虚线、不填面积。"
+                "横轴按真实时间长度画，那一段占了大半宽度，细节看上面的进度曲线。"
             )
             out.append(">")
         if anchors:
@@ -150,37 +135,26 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
                 f"{a['date']} {money(a['cny'], cfg, decimals=0)}" for a in anchors
             )
             out.append(
-                f"> 📌 **中间有孤立记录**：{parts}。"
-                "这些日子确实记过一笔，但前后没有逐日数据，所以图上是个**空心圆**——"
-                "它在开头那段虚线中间钉了一个真实的转折点。"
-                "比纯假设接近事实，但仍然不是连续曲线。"
+                f"> 📌 孤立记录：{parts}——确有其事，但前后没有逐日数据，图上画成空心圆。"
             )
             out.append(">")
         jumps = asset_breaks(history, cfg)
         jump_txt = "（" + "、".join(f"{d} {lb}" for d, lb in jumps) + "）" if jumps else ""
         out.append(
-            "> ⚠️ 它**不是收益率曲线**。账面值的上升同时来自**入金、口径扩大、行情**三件事，"
-            "这张图没有把它们拆开——所以首尾两点不能拿来算收益。"
-            f"竖虚线是口径扩大或手动报数上调的日子{jump_txt}，那些台阶不是赚来的。"
+            "> ⚠️ 它**不是收益率曲线**：账面值上升混合了入金、口径扩大与行情，首尾不能相减算收益。"
+            f"竖虚线是口径扩大或手动报数上调的日子{jump_txt}，台阶不是赚来的。"
         )
         out.append(">")
         if has_origin:
-            out.append(
-                "> ⚠️ 纵轴**从 0 起**（资产不会是负数），所以整体走势比上一张平；"
-                "纵向细节看上面的进度曲线。"
-            )
+            out.append("> ⚠️ 纵轴从 0 起，纵向细节看上面的进度曲线。")
         else:
-            out.append(
-                "> ⚠️ 纵轴**不从 0 起**（按数据范围自适应），波动看起来会比实际剧烈；读刻度，别读斜率。"
-            )
+            out.append("> ⚠️ 纵轴不从 0 起（按数据范围自适应），读刻度别读斜率。")
         site_url = str(cfg.display.get("site_url") or "").strip()
         if site_url:
             out.append(">")
             out.append(
-                f"> 🔍 **想看每天的具体走势？** 这张图在 [网页版]({site_url}) 里是"
-                "**日 / 周 / 月 / 年 K 线**（红涨绿跌 + MA5 / MA10 / MA20 / MA30 均线），可以"
-                "滚轮 / 双指缩放、拖拽平移、双击复位，**鼠标停在 K 线上就显示日期、开高低收与涨跌**"
-                "——README 里的 SVG 是静态图，GitHub 会剥离脚本，这些只能在网页上做。"
+                f"> 🔍 每日走势见[网页版]({site_url})：日/周/月/年 K 线（红涨绿跌 + MA5/10/20/30），"
+                "可缩放、拖拽，悬停看开高低收。"
             )
         out.append("")
 
@@ -252,13 +226,10 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
     out.append("")
     if goals:
         out.append(
-            "> **三个门槛别混成一个百分比。** 出发门槛答「能不能动身」（阶段 A 有工作，"
-            "只需医疗应急 + 空窗期月开销）；咖啡师 FIRE 答「能不能只做兼职」"
-            f"（资产覆盖 {money(fire['net_monthly_expense'], cfg)}/月）；"
-            "**完全 FIRE 答「能不能完全不工作」"
-            f"（资产覆盖全额 {money(data['full_fire']['monthly_expense'], cfg)}/月，"
-            "不依赖任何劳动收入）**。"
-            "主进度由 `display.primary_progress` 指定，改一行即可切换。"
+            "> 三个门槛别混：出发门槛答「能不能动身」（阶段 A 有工作）；"
+            f"咖啡师 FIRE 覆盖 {money(fire['net_monthly_expense'], cfg)}/月（有兼职）；"
+            f"**完全 FIRE 覆盖全额 {money(data['full_fire']['monthly_expense'], cfg)}/月（完全不工作）**。"
+            "主进度由 `display.primary_progress` 一行切换。"
         )
         out.append("")
 
@@ -310,9 +281,8 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
     out.append(f"| **合计** | **{money(assets['total_cny'], cfg)}** | 100.0% |")
     out.append("")
     out.append(
-        "> 计入分子的是上面这几项：权益基金、稳定币、券商理财、人民币活钱与应急储备。"
-        "稳定币按实时 USD/CNY 折算，"
-        "所以汇率波动会真实改变完成度；四项手动资产的明细见下方折叠块。"
+        "> 以上各项都计入分子；稳定币按实时 USD/CNY 折算，汇率波动会改变完成度。"
+        "手动资产明细见下方折叠块。"
     )
     out.append("")
 
@@ -427,22 +397,17 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
             bw_base = float(er_cfg.get("broker_wealth") or 0.0) * 100
             cash_base = float(er_cfg.get("cash_cny") or 0.0) * 100
             out.append(
-                "> 这不再是线性外推：定投按交易日折算成日均累加，已有持仓按年化复利。差距全部来自收益率假设——"
-                "权益类资产的「平均收益率」只是假设，真实路径先涨还是先跌会改变结果，上沿只能当参考。"
-                f"稳定币的 {sc_base:.2f}%（按分档利率与当前持仓加权）与活钱的 {cash_base:g}%、"
-                f"券商理财的 {bw_base:g}% 也都进了加权年化："
-                f"稳定币那部分是限额活动利率，悲观档按 {sc_low:g}% 记，所以区间下沿明显更慢。"
+                "> 差距全部来自收益率假设：权益类「平均收益率」只是假设，真实路径先涨还是先跌会改变结果。"
+                f"稳定币的 {sc_base:.2f}%（分档活动利率，悲观按 {sc_low:g}%）、"
+                f"活钱的 {cash_base:g}%、券商理财的 {bw_base:g}% 也进了加权。"
             )
             out.append(">")
             out.append(
-                "> 定投额用真实值、不用近 30 天增速：那段增速由行情主导，"
-                "涨得快不等于进度快，跌的时候还会被推成「永远达不到」。"
+                "> 定投额用真实值、不用近 30 天增速（那段由行情主导，跌时会推出「永远达不到」）。"
             )
             if days >= 3650:
                 out.append(">")
-                out.append("> 在这个尺度上外推结果已无参考意义——真正决定进度的是月定投额，不是等待。")
-            # 全职情景的第二条外推。口径与上面完全一致，只换了定投额，
-            # 所以两条可以直接比。细节在「阶段 A 工作情景」那个折叠块里。
+                out.append("> 在这个尺度上外推已无参考意义——真正决定进度的是月定投额，不是等待。")
             ft = data.get("fulltime") or {}
             ftp = ft.get("projection") or {}
             if ftp.get("days_to_target"):
@@ -451,7 +416,7 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
                     f"> **阶段 A 若有全职收入**（净 {money(ft['net_monthly_cny'], cfg)}/月，"
                     f"盈余 {money(ft['surplus_monthly_cny'], cfg)} 并入定投 → 月投 "
                     f"{money(ftp['monthly_cny'], cfg)}），同一口径下 **{_horizon(ftp['days_to_target'])}**"
-                    f"（{ftp['eta']}）。这是敏感性测算，不是承诺——它假设这份工作从现在就有。"
+                    f"（{ftp['eta']}）。敏感性测算，假设这份工作从现在就有。"
                 )
         else:
             out.append(f"暂不可外推：{proj.get('reason') or '数据不足'}")
@@ -498,30 +463,20 @@ def default_readme(
     departure: dict | None = None,
 ) -> str:
     rate = float(cfg.fire.withdrawal_rate)
-    # 组合需覆盖 = 月开销 − 兼职净收入。没传就退回全部月开销，与旧口径一致。
     net = monthly if net_monthly is None else net_monthly
-    # 出发门槛是 2026-10-31 新增的第二条线；缺数据时不写这一行，行为与旧版一致。
     gate_rows = ""
-    gate_note = ""
     if departure:
         gate_rows = (
             f"| **出发门槛**（能不能走） | **¥{departure['low_cny']:,.0f} – ¥{departure['high_cny']:,.0f}** |\n"
-        )
-        gate_note = (
-            "\n出发门槛 = 医疗专项应急金 + 空窗期月开销（**不含**搬家/押金等一次性支出）。"
-            "阶段 A 有工作、有现金流，出发不需要资产覆盖生活费。\n"
         )
     sp500_day = float((cfg.get("contribution") or {}).get("sp500_cny_per_day") or 0.0)
     dca_txt = f"¥{sp500_day:g}/天 定投" if sp500_day > 0 else "当前无定投"
     return f"""# FIRE-Progress
 
-> 我的 FIRE 进度看板。计入分子的资产：标普500基金、纳指100基金、稳定币、券商理财、
-> 人民币活钱与应急储备。标普500 持仓来自公开仓库，纳指100 净值来自东方财富的公开接口，
-> 稳定币、券商理财、活钱与应急储备由本人手动报数，稳定币按实时汇率折算。
-> 由 GitHub Actions 每小时更新，不需要任何密钥。
+> 我的 FIRE 进度看板。标普500、纳指100、稳定币、券商理财、人民币活钱与应急储备都计入分子；
+> 由 GitHub Actions 每小时更新，不需要任何密钥。口径见 [docs/DESIGN.md](docs/DESIGN.md)。
 
-{block}
-## 计算口径
+{block}## 计算口径
 
 | 参数 | 取值 |
 | --- | ---: |
@@ -531,41 +486,14 @@ def default_readme(
 | **咖啡师 FIRE 门槛**（有兼职） | **¥{net * 12 / rate:,.2f}** |
 | **完全 FIRE 门槛**（完全不工作） | **¥{monthly * 12 / rate:,.2f}** |
 
-公式：`咖啡师 FIRE = (月开销 − 兼职净收入) × 12 ÷ 提取率`；
-`完全 FIRE = 月开销 × 12 ÷ 提取率`，不扣任何劳动收入。
-**「不工作」不能含糊地套在第一行的数字上，那一行是有兼职的口径**——
-两条门槛并列，谁都不许混。
-{gate_note}
 月开销由 [config.yaml](config.yaml) 的 `life_plan` 逐项推导，依据见
 [docs/FIRE-LIFE-PLAN.md](docs/FIRE-LIFE-PLAN.md)。
 
-## 计入范围
-
-- ✅ [sp500-dca](https://github.com/{cfg.sources.sp500.repo}) 仓库中的标普500基金市值
-- ✅ 纳指100 场外基金（份额写在 `config.yaml`）
-- ✅ 稳定币（USDT / USDC，按实时 USD/CNY 折算）
-- ✅ 人民币活钱（余额宝，手动报数）
-- ❌ 其他一切未列出的资产
-
-纳入标准是「属于这个资产池」，不是「能不能变现」。上面几项都计入分子，
-所以它们之间的划转不产生进度变化；只有外部资金进出、行情和汇率才会改变完成度。
-
-| 情形 | 进度 | 是否真实 |
-| --- | --- | --- |
-| 工资入金 / 外部买入 | ↑ | 真实增长 |
-| 池内互换（稳定币买标普500） | → 不变 | 正常 |
-| 把钱花掉 / 转出池外 | ↓ | 真实减少 |
-| 人民币升值（稳定币折人民币变少） | ↓ | 真实：以人民币计的购买力变了 |
-
-> 稳定币按实时汇率折算，所以汇率波动会直接反映在进度上；
-> 这不是数据错误，是本看板以人民币计价的结果。
-
 ## 数据节奏
 
-- **标普500基金**：QDII 净值通常 T+1 晚间披露，周末和节假日没有净值，
-  看板可能连续 2~3 天没有新提交，属正常。
-- **稳定币 / 券商理财 / 人民币活钱**：由本人手动报数，不是实时余额；活钱会因日常花销与
-  {dca_txt}小幅变化，不定期更新。券商理财按约定年化逐日计提，到期停止计提并告警。
+- 标普500 净值 T+1 披露；纳指100 已停投、份额固定。
+- 稳定币、券商理财、活钱与应急储备由本人手动报数；券商理财按日计提，活钱会因日常花销与
+  {dca_txt}小幅变化。
 
 ---
 
