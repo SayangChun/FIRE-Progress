@@ -29,9 +29,9 @@ cfg = cfgmod.load()
 # 测试基准：2026-12-07 的真实总资产。改这个数要连带改下面钉死的金额。
 ASSETS = 29274.96
 # 三个门槛（与 fire.py 算出来的当前值一致）
-COFFEE = 111627.91
-FULL = 400465.12
-DEPARTURE = {"low_cny": 54305.0, "high_cny": 108610.0}
+COFFEE = 74232.56
+FULL = 363069.77
+DEPARTURE = {"low_cny": 53903.0, "high_cny": 107806.0}
 TH = {"coffee_cny": COFFEE, "full_cny": FULL}
 
 failures: list[str] = []
@@ -155,7 +155,7 @@ ok(
     f"{nz15['total_cny']} / {nz15['reaches']}",
 )
 ok(
-    "新西兰最长 15 个月只够出发门槛下沿（够 ¥54,305、不够 ¥108,610）",
+    "新西兰最长 15 个月只够出发门槛下沿（够 ¥53,903、不够 ¥107,806）",
     whv_verdict(nz15["total_cny"], TH, DEPARTURE, cfg) == "只够出发门槛下沿",
     whv_verdict(nz15["total_cny"], TH, DEPARTURE, cfg),
 )

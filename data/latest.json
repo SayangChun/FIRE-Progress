@@ -2,9 +2,9 @@
   "as_of": "2026-12-24T03:48:06+08:00",
   "as_of_date": "2026-12-24",
   "fire": {
-    "monthly_expense": 1435.0,
-    "net_monthly_expense": 400.0,
-    "target_net_monthly_expense": 400.0,
+    "monthly_expense": 1301.0,
+    "net_monthly_expense": 266.0,
+    "target_net_monthly_expense": 266.0,
     "labor_income": {
       "enabled": true,
       "label": "咖啡师 FIRE · 兼职",
@@ -26,10 +26,10 @@
       "note": "工作不只是为了赚钱，也是为了体验生活和融入社会。咖啡师在这里是隐喻：低压力、可随时停、不需要 career 的兼职。"
     },
     "withdrawal_rate": 0.043,
-    "annual_expense": 17220.0,
-    "target_cny": 111627.91,
-    "full_fire_target_cny": 400465.12,
-    "target_with_one_off": 112627.91,
+    "annual_expense": 15612.0,
+    "target_cny": 74232.56,
+    "full_fire_target_cny": 363069.77,
+    "target_with_one_off": 75232.56,
     "monthly_override": false
   },
   "life_plan": {
@@ -42,9 +42,9 @@
     "household": 1,
     "lifestyle": "极简",
     "headline": "玉溪 · 单人 · 租房 · 极简（当前基准方案）",
-    "monthly_expense": 1435.0,
-    "net_monthly_expense": 400.0,
-    "target_net_monthly_expense": 400.0,
+    "monthly_expense": 1301.0,
+    "net_monthly_expense": 266.0,
+    "target_net_monthly_expense": 266.0,
     "labor_income": {
       "enabled": true,
       "label": "咖啡师 FIRE · 兼职",
@@ -65,10 +65,10 @@
       "effective_hourly_cny": 15.92,
       "note": "工作不只是为了赚钱，也是为了体验生活和融入社会。咖啡师在这里是隐喻：低压力、可随时停、不需要 career 的兼职。"
     },
-    "annual_expense": 17220.0,
-    "target_cny": 111627.91,
-    "full_fire_target_cny": 400465.12,
-    "full_fire_monthly_expense": 1435.0,
+    "annual_expense": 15612.0,
+    "target_cny": 74232.56,
+    "full_fire_target_cny": 363069.77,
+    "full_fire_monthly_expense": 1301.0,
     "groups": [
       {
         "group": "住房与水电燃气",
@@ -91,39 +91,39 @@
             "key": "property_fee",
             "group": "住房与水电燃气",
             "label": "物业费",
-            "monthly": 20.0,
-            "note": "地级市有物业小区，估算。⚠️ 逐套问清是否含在租金内并写进合同"
+            "monthly": 5.0,
+            "note": "租无物业公司的自建房物业费为 0，本项预留 ¥5 卫生费/垃圾清运费/公摊零头（部分名为小区的集体安置出租楼仍收卫生管理费）。逐套问清除房租外全部固定月费并写进合同"
           },
           {
             "key": "water",
             "group": "住房与水电燃气",
             "label": "水费",
             "monthly": 12.0,
-            "note": "单人约 3 吨/月，估算"
+            "note": "红塔区居民一阶梯综合水价 ¥5.05/m³（含污水处理费与联动调水费），¥12 对应约 2.4 吨/月，估算"
           },
           {
             "key": "electricity",
             "group": "住房与水电燃气",
             "label": "电费",
-            "monthly": 75.0,
-            "note": "无集中供暖，且 5-10 月雨季相对湿度 79-80% 需除湿。约 150 度/月，估算"
+            "monthly": 42.0,
+            "note": "全电做饭（电费含电炊）+ 太阳能热水器 + 照明电脑，月均约 115 度。云南一户一表电能替代年阶梯电价：年 ≤1560 度（月均 ≤130 度）¥0.36/度，年 1561–3600 度 ¥0.45/度；115×0.36≈¥41.4，取 ¥42。雨季除湿定湿 60% 自动停机、密闭开除湿、不在室内晾湿衣服（云南居民不执行峰谷分时电价）。前提：供电局直抄民电；若房东按 ¥1/度 代收则须重核"
           },
           {
             "key": "gas",
             "group": "住房与水电燃气",
             "label": "燃气/液化气",
-            "monthly": 35.0,
-            "note": "自己做饭，估算"
+            "monthly": 0.0,
+            "note": "全电做饭（电饭煲+电煮锅/电磁炉，焖煮炖蒸为主），不用瓶装液化气，燃气费为 0，做饭电费已计入电费项。依据：红塔区 2026-11 瓶装液化气 11.5kg ¥140/瓶（同热值约为管道气 ¥2.96/m³ 的 3 倍），且供气安全规范禁止在卧室开间使用液化气。若改租通管道天然气的房并改用燃气，须加回本项并下调电费"
           },
           {
             "key": "appliance",
             "group": "住房与水电燃气",
             "label": "家电维修与更换摊销",
             "monthly": 20.0,
-            "note": "二手家电按 10 年摊销。⚠️ 除湿机属一次性支出，不进月开销"
+            "note": "二手家电及电炊小家电、除湿机按 8–10 年摊销（购置的一次性现金另由存款/本金支付，不进月开销）"
           }
         ],
-        "subtotal": 562.0
+        "subtotal": 479.0
       },
       {
         "group": "日常开销",
@@ -139,15 +139,15 @@
             "key": "food",
             "group": "日常开销",
             "label": "食品",
-            "monthly": 421.0,
-            "note": "按 Health/DIET.md 2026-12-12 起的一日三餐三顿吃厚：早 150g 面包+3蛋+300ml 奶、午晚各一碗半米饭+3蛋+菜，全天 9 蛋约 2530kcal/106g 蛋白。便宜渠道：鸡蛋 ¥0.5/个、米饭 ¥0.5/半碗、牛奶用网购全脂奶粉 ¥2.2/杯、蔬果走多多买菜自提点、花生米 ¥0.7/30g。比原两餐档增 ¥2.7/天=¥81/月（340→421）。⚠️ 自提点步行可达仍待落地首月打开 App 核实；雨季 5-10 月湿度 79-80%，干货易霉变，少量勤买"
+            "monthly": 380.0,
+            "note": "一日三餐、三顿吃厚（DIET.md 7–8 蛋也够、加饭比加蛋划算）：早 100g 面包+2蛋+25g 全脂奶粉冲 300ml；午晚米饭（全天生米约 280g）+ 共 5 蛋 + 北豆腐 100g + 豆干 50g + 菜约 550g + 花生 20g。全天 7 蛋约 2510kcal / 114g 蛋白 / 钙约 1000mg，含油盐酱醋估算月均约 ¥373，留余量取 ¥380。渠道：鸡蛋 ¥0.5/个（2026-12 零售约 ¥4.5–5/斤）、大米 ¥5/kg、全脂奶粉小袋装（防潮）、豆腐豆干菜市场/多多买菜、蔬果走多多买菜自提点。⚠️ 自提点步行可达仍待落地首月打开 App 核实；雨季 5-10 月湿度 79-80%，奶粉买小袋装、米面少量勤买并密封防霉"
           },
           {
             "key": "drinking_water",
             "group": "日常开销",
             "label": "饮用水",
-            "monthly": 15.0,
-            "note": "桶装水或净水器滤芯；自来水费已单列在水费里"
+            "monthly": 5.0,
+            "note": "自来水烧开饮用（烧水电费已计入电费项，水费单列在水费项），静置沉淀水垢、定期柠檬酸除垢；¥5 为除垢剂/简易滤芯摊销。单人日均饮水约 2.3L，月耗自来水约 0.07 吨，不订桶装水（单人一桶 18.9L 需喝约 8 天，久放不新鲜）"
           },
           {
             "key": "supplies",
@@ -185,7 +185,7 @@
             "note": "无域名、无代理订阅、无会员、无云存储、娱乐与外食为 ¥0。仅快递与零星小额。⚠️ 若实际有代理订阅需加回 ¥10-30"
           }
         ],
-        "subtotal": 656.0
+        "subtotal": 605.0
       },
       {
         "group": "医疗与应急",
@@ -217,49 +217,49 @@
       }
     ],
     "one_off_total": 1000.0,
-    "target_with_one_off": 112627.91,
+    "target_with_one_off": 75232.56,
     "override": false
   },
   "two_phase": {
     "capital_cny": 29523.15,
-    "annual_net_expense_cny": 4800.0,
+    "annual_net_expense_cny": 3192.0,
     "rate": 0.043,
-    "years": 7.3,
+    "years": 12.0,
     "perpetual": false,
-    "exhaust_age": 29.3,
-    "critical_rate": 0.1626,
+    "exhaust_age": 34.0,
+    "critical_rate": 0.1081,
     "graduation": "2029-06",
     "start_age": 22,
     "monthly_contribution": 2000,
     "horizon": [
       {
         "years": 5,
-        "capital_cny": 21189.85,
+        "capital_cny": 14091.25,
         "covered": true
       },
       {
         "years": 10,
-        "capital_cny": 38357.32,
-        "covered": false
+        "capital_cny": 25507.61,
+        "covered": true
       },
       {
         "years": 15,
-        "capital_cny": 52265.96,
+        "capital_cny": 34756.86,
         "covered": false
       },
       {
         "years": 20,
-        "capital_cny": 63534.38,
+        "capital_cny": 42250.36,
         "covered": false
       },
       {
         "years": 30,
-        "capital_cny": 80060.16,
+        "capital_cny": 53240.01,
         "covered": false
       },
       {
         "years": 40,
-        "capital_cny": 90907.4,
+        "capital_cny": 60453.42,
         "covered": false
       }
     ]
@@ -281,9 +281,9 @@
   },
   "assets": {
     "total_cny": 29523.15,
-    "progress": 0.26447821874999994,
-    "progress_pct": 26.4478,
-    "remaining_cny": 82104.76,
+    "progress": 0.3977116071428571,
+    "progress_pct": 39.7712,
+    "remaining_cny": 44709.41,
     "sp500": {
       "value_cny": 1573.7,
       "invested_cny": 1622.19,
@@ -445,8 +445,8 @@
     "rate_high": 0.06429759331936964,
     "hourly_low_cny": 0.08435278538812785,
     "hourly_high_cny": 0.18730380707762556,
-    "monthly_expense": 1435.0,
-    "coverage": 0.08417363530778166,
+    "monthly_expense": 1301.0,
+    "coverage": 0.09284332564693826,
     "withdrawal_rate": 0.043,
     "monthly_at_withdrawal_cny": 91.44,
     "hourly_at_withdrawal_cny": 0.12526228881278537,
@@ -538,22 +538,22 @@
     "scenarios": {
       "low": {
         "rate": 0.029,
-        "days": 15502,
-        "eta": "2069-06-03"
+        "days": 10572,
+        "eta": "2055-12-04"
       },
       "base": {
         "rate": 0.0568,
-        "days": 8661,
-        "eta": "2050-09-10"
+        "days": 5989,
+        "eta": "2043-05-18"
       },
       "high": {
         "rate": 0.0643,
-        "days": 7756,
-        "eta": "2048-03-19"
+        "days": 5373,
+        "eta": "2041-09-09"
       }
     },
-    "days_to_target": 8661,
-    "eta": "2050-09-10",
+    "days_to_target": 5989,
+    "eta": "2043-05-18",
     "reason": null
   },
   "departure": {
@@ -563,16 +563,16 @@
     "moving_cny": 0.0,
     "gap_months_low": 3.0,
     "gap_months_high": 6.0,
-    "gap_low_cny": 4305.0,
-    "gap_high_cny": 8610.0,
-    "low_cny": 54305.0,
-    "high_cny": 108610.0,
-    "note": "双线进度条的第一条。它回答「能不能走」，¥111,627.91 回答「能不能不工作」。",
+    "gap_low_cny": 3903.0,
+    "gap_high_cny": 7806.0,
+    "low_cny": 53903.0,
+    "high_cny": 107806.0,
+    "note": "双线进度条的第一条。它回答「能不能走」，¥74,232.56 回答「能不能只靠兼职加资产」。",
     "assets_cny": 29523.15,
-    "progress_low": 0.5436543596353925,
-    "progress_high": 0.2718271798176963,
-    "remaining_low_cny": 24781.85,
-    "remaining_high_cny": 79086.85,
+    "progress_low": 0.5477088473739865,
+    "progress_high": 0.27385442368699325,
+    "remaining_low_cny": 24379.85,
+    "remaining_high_cny": 78282.85,
     "reached_low": false,
     "reached_high": false
   },
@@ -583,34 +583,34 @@
         "key": "departure",
         "label": "出发门槛",
         "subtitle": "能不能动身",
-        "target_cny": 54305.0,
-        "progress": 0.5436543596353925,
-        "progress_pct": 54.3654,
-        "remaining_cny": 24781.85,
+        "target_cny": 53903.0,
+        "progress": 0.5477088473739865,
+        "progress_pct": 54.7709,
+        "remaining_cny": 24379.85,
         "reached": false,
-        "note": "医疗应急 + 空窗期月开销（不含一次性支出）；区间上沿 108,610.00（更保守的医疗额度与更长空窗）",
+        "note": "医疗应急 + 空窗期月开销（不含一次性支出）；区间上沿 107,806.00（更保守的医疗额度与更长空窗）",
         "is_primary": true
       },
       {
         "key": "coffee_fire",
         "label": "咖啡师 FIRE 门槛",
         "subtitle": "有兼职（每周 3 天 × 4h）",
-        "target_cny": 111627.91,
-        "progress": 0.26447821874999994,
-        "progress_pct": 26.4478,
-        "remaining_cny": 82104.76,
+        "target_cny": 74232.56,
+        "progress": 0.3977116071428571,
+        "progress_pct": 39.7712,
+        "remaining_cny": 44709.41,
         "reached": false,
-        "note": "资产覆盖 (月开销 − 兼职净收入) = 400.00/月",
+        "note": "资产覆盖 (月开销 − 兼职净收入) = 266.00/月",
         "is_primary": false
       },
       {
         "key": "full_fire",
         "label": "完全 FIRE 门槛",
         "subtitle": "完全不工作",
-        "target_cny": 400465.12,
-        "progress": 0.0737221508829533,
-        "progress_pct": 7.3722,
-        "remaining_cny": 370941.97,
+        "target_cny": 363069.77,
+        "progress": 0.08131536260923071,
+        "progress_pct": 8.1315,
+        "remaining_cny": 333546.62,
         "reached": false,
         "note": "资产覆盖全额月开销，不依赖任何劳动收入",
         "is_primary": false
@@ -618,10 +618,10 @@
     ]
   },
   "full_fire": {
-    "target_cny": 400465.12,
-    "monthly_expense": 1435.0,
-    "progress_pct": 7.3722,
-    "remaining_cny": 370941.97,
+    "target_cny": 363069.77,
+    "monthly_expense": 1301.0,
+    "progress_pct": 8.1315,
+    "remaining_cny": 333546.62,
     "reached": false
   },
   "fulltime": {
@@ -643,18 +643,18 @@
     "occupied_hours_per_month": 195.0,
     "effective_hourly_cny": 14.05,
     "note": "阶段 A 的工作判据：任何一个适合自己的轻松工作（低内耗、坐岗、不轮岗、低人际、责任边界清楚、可随时停），不局限于图书馆保安。独自租房、安静生活、不包吃住。⚠️ 工资 ¥17/h 是保守占位假设，换岗位按实际改。找不到符合条件的全职才退回兼职兜底。",
-    "monthly_expense": 1435.0,
-    "stage_a_monthly_expense": 1435.0,
+    "monthly_expense": 1301.0,
+    "stage_a_monthly_expense": 1301.0,
     "room_and_board_covered": false,
-    "surplus_monthly_cny": 1304.33,
+    "surplus_monthly_cny": 1438.33,
     "covered": true,
     "projection": {
-      "sp500_cny_per_day": 60.29,
+      "sp500_cny_per_day": 66.38,
       "ndx100_cny_per_day": 0.0,
       "trading_days_per_month": 22,
       "usd_cny": 6.7124,
-      "daily_cny": 60.29,
-      "monthly_cny": 1326.33,
+      "daily_cny": 66.38,
+      "monthly_cny": 1460.33,
       "assets_cny": 25518.55,
       "weights": {
         "sp500": 0.0617,
@@ -667,22 +667,22 @@
       "scenarios": {
         "low": {
           "rate": 0.029,
-          "days": 1684,
-          "eta": "2031-08-04"
+          "days": 864,
+          "eta": "2029-05-06"
         },
         "base": {
           "rate": 0.0568,
-          "days": 1536,
-          "eta": "2031-03-09"
+          "days": 810,
+          "eta": "2029-03-13"
         },
         "high": {
           "rate": 0.0643,
-          "days": 1501,
-          "eta": "2031-02-02"
+          "days": 797,
+          "eta": "2029-02-28"
         }
       },
-      "days_to_target": 1536,
-      "eta": "2031-03-09",
+      "days_to_target": 810,
+      "eta": "2029-03-13",
       "reason": null
     }
   },
@@ -693,8 +693,8 @@
   "whv": {
     "assets_cny": 29523.15,
     "thresholds": {
-      "coffee_cny": 111627.91,
-      "full_cny": 400465.12
+      "coffee_cny": 74232.56,
+      "full_cny": 363069.77
     },
     "plan": {
       "intent": "先 WHV 尽可能多工作，攒够本金再回国 FIRE",
@@ -848,7 +848,7 @@
                 "net_cny": 74647.97,
                 "total_cny": 91346.12,
                 "super_lost_cny": 0.0,
-                "reaches": null,
+                "reaches": "coffee",
                 "is_plan": false
               }
             ]
@@ -905,7 +905,7 @@
                 "net_cny": 93309.97,
                 "total_cny": 107088.12,
                 "super_lost_cny": 0.0,
-                "reaches": null,
+                "reaches": "coffee",
                 "is_plan": false
               }
             ]

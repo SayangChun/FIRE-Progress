@@ -6,7 +6,7 @@
     阶段 A 有工作（玉溪任一轻松工作，独自租房）。
 
 当前口径：阶段 A 在玉溪，排除北京，且要一个人租房住、
-不接受包吃住。所以全职只有一个变体（¥17/h、阶段 A 开销 ¥1,435），
+不接受包吃住。所以全职只有一个变体（¥17/h、阶段 A 开销 ¥1,301），
 出发门槛默认不含一次性支出（押金等单列在 one_off，不进门槛），moving_cny = 0。
 
 所以最要紧的一条是第 4 条——**加全职不能让 FIRE 目标动一分钱**。
@@ -132,7 +132,7 @@ ok("关闭时返回 None", lifeplan_mod.fulltime_income(off_ft) is None)
 print("\n全职盈余")
 ok(
     "盈余 = 净收入 − 月开销（不是 − 净月开销）",
-    abs((ft["net_monthly_cny"] - monthly) - 1304.33) < 0.05,
+    abs((ft["net_monthly_cny"] - monthly) - 1438.33) < 0.05,
     str(ft["net_monthly_cny"] - monthly),
 )
 ok(
@@ -151,13 +151,13 @@ print("\n包吃住：monthly_excluding() 仍可用（当前配置不启用）")
 covered = ["rent", "food", "drinking_water"]
 stage_a = lifeplan_mod.monthly_excluding(cfg, covered)
 ok(
-    "被包吃住覆盖后阶段 A 个人开销约 ¥599",
-    abs(stage_a - 599) < 1.0,
+    "被包吃住覆盖后阶段 A 个人开销约 ¥516",
+    abs(stage_a - 516) < 1.0,
     str(stage_a),
 )
 ok(
-    "覆盖项正是房租/食品/饮用水（合计 ¥836）",
-    abs(monthly - stage_a - 836) < 1.0,
+    "覆盖项正是房租/食品/饮用水（合计 ¥785）",
+    abs(monthly - stage_a - 785) < 1.0,
     str(monthly - stage_a),
 )
 ok(
@@ -167,7 +167,7 @@ ok(
 )
 
 print("\n⚠️ 核心：全职 + 包吃住都不改变 FIRE 目标")
-ok("目标仍是 ¥111,627.91", abs(target - 111627.91) < 0.01, str(target))
+ok("目标仍是 ¥74,232.56", abs(target - 74232.56) < 0.01, str(target))
 ok(
     "目标只由「月开销 − 兼职净收入」决定",
     abs(target - (monthly - 1035) * 12 / 0.043) < 0.01,
@@ -231,8 +231,8 @@ except ValueError:
     ok("主进度写错名字必须报错，不静默回落", True)
 ok("compute 的目标未被全职影响", abs(data["fire"]["target_cny"] - target) < 0.01)
 ok(
-    "compute 的 fulltime 阶段 A 开销 = 完整月开销 ¥1,435（独自租房）",
-    abs(data["fulltime"]["stage_a_monthly_expense"] - 1435) < 1.0,
+    "compute 的 fulltime 阶段 A 开销 = 完整月开销 ¥1,301（独自租房）",
+    abs(data["fulltime"]["stage_a_monthly_expense"] - 1301) < 1.0,
     str(data["fulltime"]["stage_a_monthly_expense"]),
 )
 ok(
@@ -240,22 +240,22 @@ ok(
     data["fulltime"]["room_and_board_covered"] is False,
 )
 ok(
-    "独自租房盈余 ≈ ¥1,368.33（净 ¥2,739.33 − 月开销 ¥1,435）",
-    abs(data["fulltime"]["surplus_monthly_cny"] - 1304.33) < 1.0,
+    "独自租房盈余 ≈ ¥1,438.33（净 ¥2,739.33 − 月开销 ¥1,301）",
+    abs(data["fulltime"]["surplus_monthly_cny"] - 1438.33) < 1.0,
     str(data["fulltime"]["surplus_monthly_cny"]),
 )
-# 反向验证：把包吃住打开，盈余应升到 ¥2,140.33（¥2,739.33 − ¥599），目标仍不变。
+# 反向验证：把包吃住打开，盈余应升到 ¥2,223.33（¥2,739.33 − ¥516），目标仍不变。
 rb = variant(**{
     "fire.fulltime.room_and_board_covered": True,
     "fire.fulltime.covered_keys": covered,
 })
 data_rb = fire_mod.compute(rb, price=PRICE, sp500=T.SP500, ndx100=T.NDX, history=[])
 ok(
-    "打开包吃住后盈余回到 ¥2,140.33（仅作反向验证，非当前方案）",
-    abs(data_rb["fulltime"]["surplus_monthly_cny"] - 2140.33) < 1.0,
+    "打开包吃住后盈余回到 ¥2,223.33（仅作反向验证，非当前方案）",
+    abs(data_rb["fulltime"]["surplus_monthly_cny"] - 2223.33) < 1.0,
     str(data_rb["fulltime"]["surplus_monthly_cny"]),
 )
-ok("打开包吃住后目标仍不变", abs(data_rb["fire"]["target_cny"] - 111627.91) < 0.01)
+ok("打开包吃住后目标仍不变", abs(data_rb["fire"]["target_cny"] - 74232.56) < 0.01)
 ok(
     "departure 完成度 = 资产 ÷ 下沿",
     abs(data["departure"]["progress_low"] - data["assets"]["total_cny"] / gate["low_cny"]) < 1e-9,
@@ -291,7 +291,7 @@ ok("goals 有三条且主进度排第一", len(goals) == 3 and goals[0]["is_prim
 by_key = {g["key"]: g for g in goals}
 ok(
     "完全 FIRE 门槛 = 全额月开销 × 12 ÷ 提取率",
-    abs(by_key["full_fire"]["target_cny"] - 1435 * 12 / 0.043) < 0.01,
+    abs(by_key["full_fire"]["target_cny"] - 1301 * 12 / 0.043) < 0.01,
     str(by_key["full_fire"]["target_cny"]),
 )
 ok(
@@ -331,12 +331,12 @@ ok(
 ft_section = block.split("阶段 A 工作情景", 1)[1].split("</details>", 1)[0]
 ok(
     "README 全职小节显示完整月开销（不包吃住）",
-    "月开销 ¥1,435.00" in ft_section and "包吃住" not in ft_section,
+    "月开销 ¥1,301.00" in ft_section and "包吃住" not in ft_section,
 )
 ok("README 不再出现「备选城市」小节", "阶段 A 备选城市" not in block)
 
 print("\n档位切换：月开销随 profile，目标随 target_profile")
-# 临时造一个放宽档验证同一不变量：房租 +¥1,319 → 月开销 ¥2,754；
+# 临时造一个放宽档验证同一不变量：房租 +¥1,319 → 月开销 ¥2,620；
 # 试算「放宽到常规生活」时月开销与门槛会变，但进度条分母不能跟着变。
 cfg_normal = cfgmod.load()
 profiles = cfg_normal["life_plan"]["profiles"]
@@ -351,13 +351,13 @@ data_normal = fire_mod.compute(
 )
 tgt_normal = data_normal["fire"]["target_cny"]
 ok(
-    "切到常规档后月开销 = ¥2,754（阶段 A 与门槛用）",
-    abs(data_normal["fire"]["monthly_expense"] - 2754) < 1.0,
+    "切到常规档后月开销 = ¥2,620（阶段 A 与门槛用）",
+    abs(data_normal["fire"]["monthly_expense"] - 2620) < 1.0,
     str(data_normal["fire"]["monthly_expense"]),
 )
 ok(
-    "切到常规档后目标仍钉在极简档 ¥111,627.91",
-    abs(tgt_normal - 111627.91) < 0.01,
+    "切到常规档后目标仍钉在极简档 ¥74,232.56",
+    abs(tgt_normal - 74232.56) < 0.01,
     str(tgt_normal),
 )
 ok(
@@ -366,10 +366,10 @@ ok(
     str((data_normal.get("life_plan") or {}).get("target_profile")),
 )
 # 目标公式必须用 target_profile 的净支出反算得回来；
-# 若误用当前档位的 net_monthly_expense（常规档 ¥1,719），公式与结果会对不上。
+# 若误用当前档位的 net_monthly_expense（常规档 ¥1,585），公式与结果会对不上。
 _f = data_normal["fire"]
 ok(
-    "切到常规档时目标公式仍自洽（base = ¥400，不是 ¥1,719）",
+    "切到常规档时目标公式仍自洽（base = ¥266，不是 ¥1,585）",
     abs(_f["target_net_monthly_expense"] * 12 / _f["withdrawal_rate"] - _f["target_cny"]) < 0.01,
     f'base {_f.get("target_net_monthly_expense")} vs net {_f.get("net_monthly_expense")}',
 )
@@ -384,31 +384,31 @@ ok(
 )
 # 岗位块必须按「岗位所在城市」算阶段 A 开销，不随激活 profile 变。
 ok(
-    "切激活 profile 后，fulltime 盈余不变（仍 ¥1,368.33）",
+    "切激活 profile 后，fulltime 盈余不变（仍 ¥1,438.33）",
     abs(data_normal["fulltime"]["surplus_monthly_cny"] - data["fulltime"]["surplus_monthly_cny"]) < 0.01
-    and abs(data_normal["fulltime"]["surplus_monthly_cny"] - 1304.33) < 1.0,
+    and abs(data_normal["fulltime"]["surplus_monthly_cny"] - 1438.33) < 1.0,
     f'{data_normal["fulltime"]["surplus_monthly_cny"]} vs {data["fulltime"]["surplus_monthly_cny"]}',
 )
 # 出发门槛用当前 profile 的月开销算空窗期，所以换档位会改变门槛。
-# 常规档月开销 ¥2,754 → 空窗 3–6 月 ¥8,262–16,524 → 门槛 ¥58,262–116,524（不含一次性支出）。
+# 常规档月开销 ¥2,620 → 空窗 3–6 月 ¥7,860–15,720 → 门槛 ¥57,860–115,720（不含一次性支出）。
 gate_normal = data_normal.get("departure") or {}
 ok(
-    "切到常规档出发门槛更高（空窗期按 ¥2,754 算）",
+    "切到常规档出发门槛更高（空窗期按 ¥2,620 算）",
     gate_normal.get("low_cny", 0) > gate["low_cny"],
     f'{gate_normal.get("low_cny")} vs {gate["low_cny"]}',
 )
 ok(
-    "常规档出发门槛 ≈ ¥58,262–116,524（引擎实算）",
-    abs(gate_normal.get("low_cny", 0) - 58262) < 1 and abs(gate_normal.get("high_cny", 0) - 116524) < 1,
+    "常规档出发门槛 ≈ ¥57,860–115,720（引擎实算）",
+    abs(gate_normal.get("low_cny", 0) - 57860) < 1 and abs(gate_normal.get("high_cny", 0) - 115720) < 1,
     f'{gate_normal.get("low_cny")} – {gate_normal.get("high_cny")}',
 )
-# 常规档兼职是负的：¥1035 − ¥2,754 = −¥1,719。这条钉死「兜底必须按极简档」。
+# 常规档兼职是负的：¥1035 − ¥2,620 = −¥1,585。这条钉死「兜底必须按极简档」。
 ok(
-    "常规档兼职盈余为负（−¥1,719），说明兜底必须按极简档",
+    "常规档兼职盈余为负（−¥1,585），说明兜底必须按极简档",
     abs(
         lifeplan_mod.labor_income(cfg_normal)["net_monthly_cny"]
         - lifeplan_mod.monthly_total(cfg_normal)
-        + 1719
+        + 1585
     )
     < 1.0,
 )
@@ -446,7 +446,7 @@ ok(
         [{**r, "departure_cny": 80000.0} for r in HIST], cfg
     ),
 )
-three = render_mod.curve_svg(HIST, cfg, gate["low_cny"], 1435 * 12 / 0.043)
+three = render_mod.curve_svg(HIST, cfg, gate["low_cny"], 1301 * 12 / 0.043)
 ok(
     "给完全 FIRE 门槛时画出第三条线",
     'class="line-full"' in three and 'class="line-dep"' in three and 'class="line-fire"' in three,

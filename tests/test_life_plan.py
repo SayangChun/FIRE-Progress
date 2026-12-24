@@ -164,7 +164,7 @@ if len(profile_names) >= 2:
     temp_profile = copy.deepcopy(cfg.life_plan["profiles"]["yunnan-rent-minimal"])
     for item in temp_profile["items"]:
         if item["key"] == "rent":
-            item["monthly"] = 1719  # 房租 +¥1,319 → 月开销 ¥2,754
+            item["monthly"] = 1719  # 房租 +¥1,319 → 月开销 ¥2,620
     pinned = variant(**{
         "life_plan.profile": "temp-normal",
         "life_plan.profiles.temp-normal": temp_profile,
@@ -177,7 +177,7 @@ if len(profile_names) >= 2:
     )
     check(
         "但月开销确实换成了常规档",
-        abs(pinned_plan["monthly_expense"] - 2754) < 1.0,
+        abs(pinned_plan["monthly_expense"] - 2620) < 1.0,
         str(pinned_plan["monthly_expense"]),
     )
 else:

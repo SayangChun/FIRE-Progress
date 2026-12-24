@@ -725,7 +725,7 @@ def compute(
     # ⚠️ 不工作门槛按 target_profile 算（默认 = 当前 profile，见 lifeplan.target_profile_name）。
     # 与 net_monthly 分开，避免「临时试算别的档位」把进度条分母一起拖走：
     # 切到别的档位试算时，月开销用于出发门槛与阶段 A，
-    # 但 target 仍按玉溪基准档 ¥111,627.91 算。
+    # 但 target 仍按玉溪基准档 ¥74,232.56 算。
     target_net = (plan_summary or {}).get("target_net_monthly_expense", net_monthly)
     target = target_cny(target_net, rate)
     # 完全 FIRE 门槛（2026-11-05）：完全不工作，不扣兼职收入。
@@ -762,7 +762,7 @@ def compute(
     remaining = max(target - total, 0.0)
 
     # --- 出发门槛（2026-10-31 新增）---
-    # 全职方案下，「能不能走」由这笔钱决定，而不是 ¥111,627.91。
+    # 全职方案下，「能不能走」由这笔钱决定，而不是 ¥74,232.56。
     # ⚠️ 它不改 target_cny，只是并行的一条线：两条线回答两个不同问题。
     gate = lifeplan_mod.departure_gate(cfg)
     departure = None
@@ -790,7 +790,7 @@ def compute(
         _spec = ((cfg.get("fire") or {}).get("fulltime")) or {}
         # 阶段 A 个人开销按「这个岗位所在城市」的 profile 算，不是按当前激活 profile。
         # 否则同一个岗位的盈余会随「你把 profile 切到哪」而变，看板上会莫名跳动。
-        # 当前不包吃住，走的正是 elif 分支：完整月开销 ¥1,435。
+        # 当前不包吃住，走的正是 elif 分支：完整月开销 ¥1,301。
         _spec_profile = _spec.get("life_plan_profile")
         if _spec.get("room_and_board_covered"):
             stage_a = lifeplan_mod.monthly_excluding(
