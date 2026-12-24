@@ -164,32 +164,40 @@ assert '"t":284' in anchor_html, "2026-03-20 距起点应为 284 天"
 assert '"v":0.0,"k":1' in anchor_html, "起点锚应标成 k=1"
 assert '"k":0' in anchor_html, "逐日记录应标成 k=0"
 
-# 8. 悬停提示：鼠标停在图上要能读出那一点的总资产。
+# 8. 悬停十字光标：鼠标停在图上要能读出那一点的日期与精确到分的资产，
+#    顶栏跟着切到那一根的开高低收、涨跌与均线值。
 #    只做在网页版——README 里的 SVG 会被 GitHub 剥掉脚本，做不到。
 for token in (
-    "ac-hover-line", "ac-hover-dot", "ac-tip-bg", "ac-tip-val",
-    "drawHover", "pointerleave", "ac-anchor-label",
+    "ac-hover-line", "ac-hover-dot", "ac-tag-blue", "ac-tag-txt",
+    "ac-head-title", "ac-head-item", "ac-head-up", "ac-head-down",
+    "drawHover", "renderHeader", "pointerleave", "ac-anchor-label",
 ):
     assert token in zoom_html, f"悬停提示缺 {token}"
-for kind in ("假设起点", "孤立记录", "逐日实测"):
-    assert kind in zoom_html, f"提示框缺点位性质：{kind}"
-assert "money(best.v, 2)" in zoom_html, "悬停金额应精确到分（账面值有小数）"
+for kind in ("假设起点", "孤立记录", "实测 "):
+    assert kind in zoom_html, f"顶栏缺点位性质：{kind}"
+assert "money(cd.v, 2)" in zoom_html, "孤立记录/起点在顶栏应精确到分"
+assert "fmtNum(cd.o, 2)" in zoom_html and "fmtNum(cd.c, 2)" in zoom_html, "开高低收应保留两位小数"
 
-# 9. 资产走势图是 K 线：日/周/月/年周期切换 + MA5/10/20/30 均线 + 红涨绿跌。
-#    周期合并、均线计算、悬停开高低收都在浏览器里做，页面必须带齐这些控件和类名。
+# 9. 资产走势图是行情软件样式的 K 线：
+#    日/周/月/年周期切换 + MA5/10/20/30 均线 + 红涨绿跌 + 右侧价格轴 + 最新价标签 +
+#    下方变动额副图 + 十字光标 + 缩放/平移/键盘操作。页面必须带齐这些控件与函数。
 for token in (
     "ac-period", "日线", "周线", "月线", "年线",
     "ac-candle-up", "ac-candle-down", "ac-wick-up", "ac-wick-down",
+    "ac-bar-up", "ac-bar-down", "变动额",
+    "ac-last-line", "ac-tag-up", "ac-tag-down",
     "MA5", "MA10", "MA20", "MA30", "ac-ma5", "ac-ma30",
     "isoWeekInfo", "buildCandles", "computeMas", "setPeriod",
-    "开 ", "高 ", "低 ", "涨跌 ",
+    "xTicks", "yScale", "niceStep", "clampView", "computeZoom", "animateTo",
+    "开 ", "高 ", "低 ", "收 ", "涨跌 ",
+    'tabindex="0"', 'viewBox="0 0 680 420"',
 ):
     assert token in zoom_html, f"K 线缺 {token}"
 for ctl in ('data-ac-period="day"', 'data-ac-period="week"',
             'data-ac-period="month"', 'data-ac-period="year"',
-            'data-ac="reset"', 'data-ac="all"'):
+            'data-ac="in"', 'data-ac="out"', 'data-ac="reset"', 'data-ac="all"'):
     assert ctl in zoom_html, f"K 线缺控件 {ctl}"
 # 红涨绿跌：涨用红（--k-up）、跌用绿（--k-down），与页面盈亏配色分开
 assert "--k-up: #dc2626" in zoom_html and "--k-down: #16a34a" in zoom_html, "K 线红涨绿跌配色缺失"
 
-print("静态页冒烟测试通过（资产遍历 / 进度条一致 / 隐私遮蔽 / 无 None / 悬停提示 / K 线周期与均线）")
+print("静态页冒烟测试通过（资产遍历 / 进度条一致 / 隐私遮蔽 / 无 None / 十字光标 / K 线周期均线副图）")

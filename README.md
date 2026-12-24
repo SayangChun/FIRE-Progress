@@ -35,7 +35,7 @@
 >
 > ⚠️ 纵轴从 0 起，纵向细节看上面的进度曲线。
 >
-> 🔍 每日走势见[网页版](https://sayangchun.github.io/FIRE-Progress/)：日/周/月/年 K 线（红涨绿跌 + MA5/10/20/30），可缩放、拖拽，悬停看开高低收。
+> 🔍 每日走势见[网页版](https://sayangchun.github.io/FIRE-Progress/)：日/周/月/年 K 线（红涨绿跌 + MA5/10/20/30），可缩放、拖拽，十字光标看开高低收、涨跌与变动额。
 
 ![三级门槛进度](reports/progress.svg)
 

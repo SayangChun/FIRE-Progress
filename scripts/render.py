@@ -154,7 +154,7 @@ def render_block(data: dict, cfg, history: list[dict]) -> str:
             out.append(">")
             out.append(
                 f"> 🔍 每日走势见[网页版]({site_url})：日/周/月/年 K 线（红涨绿跌 + MA5/10/20/30），"
-                "可缩放、拖拽，悬停看开高低收。"
+                "可缩放、拖拽，十字光标看开高低收、涨跌与变动额。"
             )
         out.append("")
 
