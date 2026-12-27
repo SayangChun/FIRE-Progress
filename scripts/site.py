@@ -330,6 +330,10 @@ footer {
   stroke: var(--k-tag);
   stroke-width: 2;
 }
+/* 坐标轴拖动区：横轴左右拖、纵轴上下拖，调整每格单位长度（缩放） */
+.ac-axis-hit { fill: transparent; pointer-events: all; touch-action: none; }
+.ac-axis-hit-x { cursor: ew-resize; }
+.ac-axis-hit-y { cursor: ns-resize; }
 """
 
 
@@ -398,6 +402,9 @@ CHART_JS = r"""
   var geom = null;     // draw() 算完坐标映射后写进来，drawHover() 读
   var hoverPx = null;  // 指针在 viewBox 下的 x / y；null = 不显示十字光标
   var hoverPy = null;
+  var xUnitTxt = '—';  // 当前横轴每格单位（xTicks 算完写进来，状态栏用）
+  var yRange = null;   // 纵轴手动刻度范围 { lo, hi }；null = 自动贴合可见数据
+  var axisDrag = null; // 正在拖动坐标轴：{ id, mode, sx, sy, a, b, yLo, yHi }
 
   var defs = document.createElementNS(NS, 'defs');
   function makeClip(id, y, h) {
@@ -420,6 +427,22 @@ CHART_JS = r"""
   svg.appendChild(headG);
   var plot = document.createElementNS(NS, 'g');
   svg.appendChild(plot);
+  // 坐标轴拖动区（透明热区）：横轴整条底边、纵轴整条右边。
+  // 放在 plot 之上才拿得到悬停光标；事件会冒泡到 svg，由 svg 上的指针处理统一分流。
+  var axisG = document.createElementNS(NS, 'g');
+  var hitX = el('rect', {
+    'class': 'ac-axis-hit ac-axis-hit-x',
+    x: PL, y: SUB_B + 1, width: PW + PR, height: H - SUB_B - 1
+  });
+  hitX.appendChild(el('title', {}, '左右拖动：调整横轴每格单位长度（缩放时间轴）'));
+  var hitY = el('rect', {
+    'class': 'ac-axis-hit ac-axis-hit-y',
+    x: PL + PW + 1, y: PT, width: PR - 1, height: SUB_B - PT
+  });
+  hitY.appendChild(el('title', {}, '上下拖动：调整纵轴每格单位长度（缩放价格轴，拖动后转为手动刻度）'));
+  axisG.appendChild(hitX);
+  axisG.appendChild(hitY);
+  svg.appendChild(axisG);
   // 十字光标单独一层，画在 plot 之上；pointer-events:none 让这层不挡缩放拖拽
   var hoverG = document.createElementNS(NS, 'g');
   hoverG.setAttribute('pointer-events', 'none');
@@ -471,28 +494,39 @@ CHART_JS = r"""
     }
     return best * mag;
   }
-  // 纵轴范围与刻度：上下各留 5% 余量，刻度取整到 1/2/2.5/5 的整数倍，
-  // 条数控制在 4–8 条之间（行情软件的纵轴既贴数据、刻度又是整钱数）
-  function yScale(lo, hi) {
+  // 给定纵轴范围，挑一组整钱刻度（1/2/2.5/5 × 10ⁿ 的整数倍，4–8 条）。
+  // 自动模式和手动（拖动纵轴）模式共用：手动模式不改范围，只决定刻度落在哪些整值上。
+  function niceTicksIn(lo, hi) {
     var span = Math.max(hi - lo, 1e-9);
-    var loP = lo - span * 0.05, hiP = hi + span * 0.05;
-    if (lo >= 0 && loP < 0) loP = 0;
-    var mag = Math.pow(10, Math.floor(Math.log((hiP - loP) / 5) / Math.LN10));
+    var mag = Math.pow(10, Math.floor(Math.log(span / 5) / Math.LN10));
     var mults = [1, 2, 2.5, 5, 10, 20, 25, 50, 100];
     var step = null;
     for (var i = 0; i < mults.length; i++) {
       var st = mults[i] * mag;
-      var n = Math.floor(hiP / st + 1e-9) - Math.ceil(loP / st - 1e-9) + 1;
+      var n = Math.floor(hi / st + 1e-9) - Math.ceil(lo / st - 1e-9) + 1;
       if (n >= 4 && n <= 8) { step = st; break; }
     }
-    if (step == null) step = niceStep(hiP - loP, 5);
-    var tLo = Math.ceil(loP / step - 1e-9) * step;
+    if (step == null) step = niceStep(span, 5);
+    var tLo = Math.ceil(lo / step - 1e-9) * step;
     // Math.ceil(-1e-9) 是 -0，乘出来会显示成「¥-0」，这里归零
     if (Math.abs(tLo) < step * 1e-6) tLo = 0;
     return {
-      lo: loP, hi: hiP, step: step, tLo: tLo,
-      tHi: Math.floor(hiP / step + 1e-9) * step
+      step: step, tLo: tLo,
+      tHi: Math.floor(hi / step + 1e-9) * step
     };
+  }
+  // 自动纵轴：上下各留 5% 余量，再在余量后的范围里挑整钱刻度
+  function yScale(lo, hi) {
+    var span = Math.max(hi - lo, 1e-9);
+    var loP = lo - span * 0.05, hiP = hi + span * 0.05;
+    if (lo >= 0 && loP < 0) loP = 0;
+    var t = niceTicksIn(loP, hiP);
+    return { lo: loP, hi: hiP, step: t.step, tLo: t.tLo, tHi: t.tHi };
+  }
+  // 手动纵轴：范围由拖动纵轴决定，刻度只在范围内部取整（不撑大范围）
+  function manualYScale(r) {
+    var t = niceTicksIn(r.lo, r.hi);
+    return { lo: r.lo, hi: r.hi, step: t.step, tLo: t.tLo, tHi: t.tHi };
   }
   function stepDecimals(step) {
     for (var d = 0; d <= 3; d++) {
@@ -604,6 +638,13 @@ CHART_JS = r"""
     return gs[Math.floor(gs.length / 2)] || 1;
   }
 
+  // 最多放大到几根 K 线：K 线够多时留 8 根；只有寥寥几根（月线 / 年线）时放宽到 2.5 根，
+  // 否则默认视野本身就被 8 根的下限顶住，拖动坐标轴也放不大
+  function minSpanFor() {
+    var g = medianGap();
+    return Math.max(1, g * (candles.length <= 8 ? 2.5 : 8));
+  }
+
   function defaultView() {
     if (!candles.length) return { a: t0, b: t1 };
     var g = medianGap();
@@ -620,6 +661,7 @@ CHART_JS = r"""
   // 日线 / 周线走日历对齐（日 → 月 → 年），月线 / 年线直接标在 K 线上。
   function xTicks(a, b) {
     var out = [], i;
+    xUnitTxt = '—';
     var span = b - a;
     if (span <= 0) return out;
     var pxPerDay = PW / span;
@@ -640,6 +682,9 @@ CHART_JS = r"""
         gapPx = gs[Math.floor(gs.length / 2)] * pxPerDay;
       }
       var k = Math.max(1, Math.ceil(minPx / Math.max(gapPx, 1)));
+      xUnitTxt = period === 'month'
+        ? (k === 1 ? '1月' : k + '月')
+        : (k === 1 ? '1年' : k + '年');
       for (i = vis.length - 1; i >= 0; i -= k) {
         var c = vis[i];
         out.push({
@@ -670,6 +715,9 @@ CHART_JS = r"""
       }
     }
     if (!unit) { unit = 'year'; step = 10; }
+    if (unit === 'day') xUnitTxt = step === 1 ? '1日' : step === 7 ? '1周' : step + '日';
+    else if (unit === 'month') xUnitTxt = step === 1 ? '1月' : step === 3 ? '1季' : step === 6 ? '半年' : step + '月';
+    else xUnitTxt = step === 1 ? '1年' : step + '年';
 
     if (unit === 'day') {
       var firstE = Math.ceil((a + E0) / step) * step;
@@ -708,7 +756,7 @@ CHART_JS = r"""
   //   向右最多留 30% 空白（看最新几根时不贴边），向左可一直拖到起点假设。
   function clampView(v) {
     var g = medianGap();
-    var minSpan = Math.max(1, g * 8);
+    var minSpan = minSpanFor();
     var fit = defaultView();
     var fitSpan = fit.b - fit.a;
     var fullSpan = bounds.hi - bounds.lo;
@@ -761,8 +809,7 @@ CHART_JS = r"""
       var px = (clientX - r.left) / r.width * W;
       frac = Math.min(Math.max((px - PL) / PW, 0), 1);
     }
-    var g = medianGap();
-    var minSpan = Math.max(1, g * 8);
+    var minSpan = minSpanFor();
     var fit = defaultView();
     var fitSpan = fit.b - fit.a;
     var fullSpan = bounds.hi - bounds.lo;
@@ -817,6 +864,8 @@ CHART_JS = r"""
     var padL = firstT - dv.a, padR = dv.b - lastT;
     bounds = { lo: Math.min(t0, firstT - padL), hi: Math.max(t1, lastT + padR) };
     view = clampView(dv);
+    yRange = null;
+    axisDrag = null;
     hoverPx = null;
     hoverPy = null;
     stopAnim();
@@ -864,7 +913,7 @@ CHART_JS = r"""
     }
     if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }
     if (hi - lo < 1e-6) hi = lo + Math.max(1, Math.abs(lo) * 0.01);
-    var ys = yScale(lo, hi);
+    var ys = yRange ? manualYScale(yRange) : yScale(lo, hi);
     var step = ys.step, yLo = ys.lo, yHi = ys.hi;
     var dec = stepDecimals(step);
 
@@ -894,7 +943,8 @@ CHART_JS = r"""
     var lastC = candles.length ? candles[candles.length - 1] : null;
     var lastVisible = !!(lastC && lastC.t >= a && lastC.t <= b);
     var lastY = lastVisible ? vy(lastC.c) : null;
-    var lastTagY = lastY == null ? null : Math.min(Math.max(lastY - 8, PT), PT + MAIN_H - 16) + 8;
+    var lastInPane = lastVisible && lastY >= PT - 0.5 && lastY <= PT + MAIN_H + 0.5;
+    var lastTagY = lastInPane ? Math.min(Math.max(lastY - 8, PT), PT + MAIN_H - 16) + 8 : null;
     for (var v = ys.tLo; v <= ys.tHi + step * 1e-6; v += step) {
       var yy = vy(v);
       plot.appendChild(el('line', {
@@ -1025,6 +1075,7 @@ CHART_JS = r"""
       if (ap.k !== 2) continue;
       if (ap.t < a || ap.t > b) continue;
       var ax = tx(ap.t), ay = vy(ap.v);
+      if (ay < PT - 2 || ay > PT + MAIN_H + 2) continue;
       plot.appendChild(el('circle', {
         cx: ax.toFixed(1), cy: ay.toFixed(1), r: 3.2, 'class': 'ac-anchor'
       }));
@@ -1036,7 +1087,7 @@ CHART_JS = r"""
     }
 
     // 最新价：横向虚线 + 右侧轴上的现价标签（像行情软件的现价）
-    if (lastVisible) {
+    if (lastInPane) {
       var ldir = lastC.c > lastC.o ? 'up' : lastC.c < lastC.o ? 'down' : 'flat';
       plot.appendChild(el('line', {
         'class': 'ac-last-line ac-last-line-' + ldir,
@@ -1061,7 +1112,8 @@ CHART_JS = r"""
             ? fmtDate(vis[0].t)
             : fmtDate(vis[0].t) + ' → ' + fmtDate(vis[vis.length - 1].t))
         : '—';
-      spanEl.textContent = PERIOD_LABEL[period] + ' · 可见 ' + vis.length + ' 根 · ' + rng;
+      spanEl.textContent = PERIOD_LABEL[period] + ' · 可见 ' + vis.length + ' 根 · 横轴 ' +
+        xUnitTxt + '/格 · 纵轴 ' + money(step, dec) + '/格' + (yRange ? '（手动）' : '');
       spanEl.title = rng;
     }
 
@@ -1191,22 +1243,26 @@ CHART_JS = r"""
     hoverG.appendChild(el('line', {
       x1: cx.toFixed(1), y1: PT, x2: cx.toFixed(1), y2: SUB_B, 'class': 'ac-hover-line'
     }));
-    hoverG.appendChild(el('line', {
-      x1: PL, y1: cy.toFixed(1), x2: PL + PW, y2: cy.toFixed(1), 'class': 'ac-hover-line'
-    }));
-    hoverG.appendChild(el('circle', {
-      cx: cx.toFixed(1), cy: cy.toFixed(1), r: 3.6, 'class': 'ac-hover-dot'
-    }));
+    // 手动纵轴把价格拖出主图时，横线 / 圆点 / 价格标签都不画（竖线与底部日期照常）
+    var inPane = cy >= PT - 0.5 && cy <= PT + MAIN_H + 0.5;
+    if (inPane) {
+      hoverG.appendChild(el('line', {
+        x1: PL, y1: cy.toFixed(1), x2: PL + PW, y2: cy.toFixed(1), 'class': 'ac-hover-line'
+      }));
+      hoverG.appendChild(el('circle', {
+        cx: cx.toFixed(1), cy: cy.toFixed(1), r: 3.6, 'class': 'ac-hover-dot'
+      }));
 
-    // 右侧轴：该 K 线的收盘价（精确到分）
-    hoverG.appendChild(el('rect', {
-      x: PL + PW + 1, y: (cy - 8).toFixed(1), width: PR - 2, height: 16, rx: 2,
-      'class': 'ac-tag-blue'
-    }));
-    hoverG.appendChild(el('text', {
-      'class': 'ac-tag-txt', x: (PL + PW + 1 + (PR - 2) / 2).toFixed(1),
-      y: (cy + 3.5).toFixed(1), 'text-anchor': 'middle', 'font-size': 9.5
-    }, money(best.v, 2)));
+      // 右侧轴：该 K 线的收盘价（精确到分）
+      hoverG.appendChild(el('rect', {
+        x: PL + PW + 1, y: (cy - 8).toFixed(1), width: PR - 2, height: 16, rx: 2,
+        'class': 'ac-tag-blue'
+      }));
+      hoverG.appendChild(el('text', {
+        'class': 'ac-tag-txt', x: (PL + PW + 1 + (PR - 2) / 2).toFixed(1),
+        y: (cy + 3.5).toFixed(1), 'text-anchor': 'middle', 'font-size': 9.5
+      }, money(best.v, 2)));
+    }
 
     // 底部轴：吸附到的那根 K 线的日期 / 周期
     var dTxt = best.k === 0 ? best.title : fmtDate(best.t);
@@ -1257,6 +1313,17 @@ CHART_JS = r"""
   var pointers = {};
   var lastDist = 0, lastMid = null;
 
+  // 指针落在哪条坐标轴上：底部横轴区（含日期刻度）→ 'x'，右侧价格轴区 → 'y'，
+  // 其余（绘图区）→ null，走原来的平移 / 悬停逻辑
+  function axisZoneAt(clientX, clientY) {
+    var r = svg.getBoundingClientRect();
+    var px = (clientX - r.left) / r.width * W;
+    var py = (clientY - r.top) / r.height * H;
+    if (px > PL + PW + 1 && py >= PT && py <= SUB_B) return 'y';
+    if (py > SUB_B) return 'x';
+    return null;
+  }
+
   svg.addEventListener('pointerdown', function (e) {
     stopAnim();
     // 一按下去就把十字光标收掉：拖拽时跟着手指跑，看着像在「选点」而不是平移
@@ -1264,6 +1331,14 @@ CHART_JS = r"""
     hoverPy = null;
     drawHover();
     pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    var zone = axisZoneAt(e.clientX, e.clientY);
+    if (zone && Object.keys(pointers).length === 1 && geom) {
+      axisDrag = {
+        id: e.pointerId, mode: zone, sx: e.clientX, sy: e.clientY,
+        a: view.a, b: view.b, yLo: geom.yLo, yHi: geom.yHi
+      };
+      svg.style.cursor = zone === 'x' ? 'ew-resize' : 'ns-resize';
+    }
     if (svg.setPointerCapture) {
       try { svg.setPointerCapture(e.pointerId); } catch (err) {}
     }
@@ -1289,6 +1364,8 @@ CHART_JS = r"""
     var ids = Object.keys(pointers);
 
     if (ids.length >= 2) {
+      axisDrag = null;
+      svg.style.cursor = '';
       var p1 = pointers[ids[0]], p2 = pointers[ids[1]];
       var dist = Math.abs(p1.x - p2.x) || 1;
       var mid = (p1.x + p2.x) / 2;
@@ -1307,6 +1384,43 @@ CHART_JS = r"""
     }
 
     var r = svg.getBoundingClientRect();
+
+    // 拖动坐标轴：调的是「每格单位长度」——横轴左右拖缩放时间轴，纵轴上下拖缩放价格轴。
+    // 锚点固定在按下那一刻指针所在的位置，拖的时候那根刻度 / 那根 K 线不会跑。
+    if (axisDrag && axisDrag.id === e.pointerId) {
+      if (axisDrag.mode === 'x') {
+        var adx = (e.clientX - axisDrag.sx) / r.width * W;
+        var span0 = axisDrag.b - axisDrag.a;
+        // 右拖 = 拉长横轴（每格占更多像素 → 放大），左拖 = 压缩（缩小）
+        var fx = Math.exp(-adx * 0.0075);
+        var px0 = (axisDrag.sx - r.left) / r.width * W;
+        var frac = Math.min(Math.max((px0 - PL) / PW, 0), 1);
+        var anchorT = axisDrag.a + span0 * frac;
+        // 缩小的上限和滚轮一致：默认视野内最多缩回「全部 K 线刚好铺满」，
+        // 只有本来就在全览（含起点假设）时才允许缩到全幅
+        var fit = defaultView();
+        var fitSpan = fit.b - fit.a;
+        var fullSpan = bounds.hi - bounds.lo;
+        var maxSpan = span0 > fitSpan + 1e-9 ? fullSpan : fitSpan;
+        var ns = Math.min(Math.max(span0 * fx, minSpanFor()), maxSpan);
+        view = clampView({ a: anchorT - ns * frac, b: anchorT + ns * (1 - frac) });
+      } else {
+        var ady = (e.clientY - axisDrag.sy) / r.height * H;
+        // 下拖 = 拉长纵轴（每格占更多像素 → 放大），上拖 = 压缩（缩小）
+        var fy = Math.exp(-ady * 0.0075);
+        var rng = axisDrag.yHi - axisDrag.yLo;
+        var py0 = (axisDrag.sy - r.top) / r.height * H;
+        var yfrac = Math.min(Math.max((py0 - PT) / MAIN_H, 0), 1);
+        var anchorV = axisDrag.yHi - yfrac * rng;
+        var nr = Math.min(Math.max(rng * fy, 20), 1e7);
+        var nHi = anchorV + yfrac * nr, nLo = nHi - nr;
+        if (nLo < 0) { nLo = 0; nHi = nr; }
+        yRange = { lo: nLo, hi: nHi };
+      }
+      draw();
+      return;
+    }
+
     var dx = (e.clientX - prev.x) / r.width * W;
     var d = -dx / PW * (view.b - view.a);
     view = clampView({ a: view.a + d, b: view.b + d });
@@ -1315,6 +1429,10 @@ CHART_JS = r"""
 
   function release(e) {
     delete pointers[e.pointerId];
+    if (axisDrag && axisDrag.id === e.pointerId) {
+      axisDrag = null;
+      svg.style.cursor = '';
+    }
     if (Object.keys(pointers).length < 2) { lastDist = 0; lastMid = null; }
   }
   svg.addEventListener('pointerup', release);
@@ -1326,6 +1444,7 @@ CHART_JS = r"""
     drawHover();
   });
   svg.addEventListener('dblclick', function () {
+    yRange = null;
     animateTo(clampView(defaultView()), 220);
   });
 
@@ -1344,6 +1463,7 @@ CHART_JS = r"""
       animateTo(computeZoom(1.5, null), 140);
       e.preventDefault();
     } else if (k === 'Home') {
+      yRange = null;
       animateTo(clampView(defaultView()), 220);
       e.preventDefault();
     }
@@ -1356,8 +1476,8 @@ CHART_JS = r"""
       var act = t && t.getAttribute && t.getAttribute('data-ac');
       if (act === 'in') animateTo(computeZoom(1 / 1.6, null), 180);
       else if (act === 'out') animateTo(computeZoom(1.6, null), 180);
-      else if (act === 'reset') animateTo(clampView(defaultView()), 220);
-      else if (act === 'all') animateTo(clampView({ a: bounds.lo, b: bounds.hi }), 260);
+      else if (act === 'reset') { yRange = null; animateTo(clampView(defaultView()), 220); }
+      else if (act === 'all') { yRange = null; animateTo(clampView({ a: bounds.lo, b: bounds.hi }), 260); }
     });
   }
 
@@ -1785,9 +1905,9 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
   {fig("curve.svg", "FIRE 进度曲线", "竖虚线是口径调整日，那天目标变了，所以曲线出现台阶。")}
 
   <h2>资产走势</h2>
-  <p class="muted">日 / 周 / 月 / 年 K 线（红涨绿跌 + MA5 / MA10 / MA20 / MA30）：顶栏显示当前或十字光标所在 K 线的开高低收、涨跌与均线值，右侧是价格轴与最新价标签，下方副图是每根 K 线的变动额。滚轮或双指缩放、拖拽平移、双击复位；方向键平移，+ / − 缩放。</p>
+  <p class="muted">日 / 周 / 月 / 年 K 线（红涨绿跌 + MA5 / MA10 / MA20 / MA30）：顶栏显示当前或十字光标所在 K 线的开高低收、涨跌与均线值，右侧是价格轴与最新价标签，下方副图是每根 K 线的变动额。拖动坐标轴可调整每格单位长度——底部横轴左右拖缩放时间轴，右侧纵轴上下拖缩放价格轴（拖过之后纵轴转为手动刻度，点「复位」或双击回到自动）；滚轮或双指缩放、拖拽平移；方向键平移，+ / − 缩放。</p>
   <figure class="zoom" id="ac-figure">
-    <svg id="ac-svg" viewBox="0 0 680 420" tabindex="0" role="img" aria-label="资产走势 K 线（可缩放，方向键平移）"></svg>
+    <svg id="ac-svg" viewBox="0 0 680 420" tabindex="0" role="img" aria-label="资产走势 K 线（可缩放，可拖动坐标轴，方向键平移）"></svg>
     <div class="zoom-bar" id="ac-bar">
       <button type="button" data-ac="out" aria-label="缩小">−</button>
       <button type="button" data-ac="in" aria-label="放大">+</button>
@@ -1801,7 +1921,7 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
       <button type="button" data-ac-period="month" aria-pressed="false">月线</button>
       <button type="button" data-ac-period="year" aria-pressed="false">年线</button>
     </div>
-    <figcaption>账面值本身，不是收益率。每根 K 线：开 = 上期收盘（首根 = 当期收盘），高 / 低 = 期内每日读数的最大 / 最小，收 = 期末读数——只有每日一个总资产读数，所以日线没有上下影线。日线一根 = 一天实测；周 / 月 / 年线把区间内每日读数合并成一根。下方副图柱 = 每根 K 线的变动额（|收 − 开|），红涨绿跌。虚线表示没有逐日数据，空心圆是孤立记录。</figcaption>
+    <figcaption>账面值本身，不是收益率。每根 K 线：开 = 上期收盘（首根 = 当期收盘），高 / 低 = 期内每日读数的最大 / 最小，收 = 期末读数——只有每日一个总资产读数，所以日线没有上下影线。日线一根 = 一天实测；周 / 月 / 年线把区间内每日读数合并成一根。下方副图柱 = 每根 K 线的变动额（|收 − 开|），红涨绿跌。拖动底部横轴 / 右侧纵轴可调整每格单位长度。虚线表示没有逐日数据，空心圆是孤立记录。</figcaption>
   </figure>
   <noscript>{fig("assets.svg", "资产走势（账面值）", "账面值本身，不是收益率。")}</noscript>
   <script id="ac-data" type="application/json">{ac_json}</script>

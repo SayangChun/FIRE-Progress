@@ -180,7 +180,8 @@ assert "fmtNum(cd.o, 2)" in zoom_html and "fmtNum(cd.c, 2)" in zoom_html, "开�
 
 # 9. 资产走势图是行情软件样式的 K 线：
 #    日/周/月/年周期切换 + MA5/10/20/30 均线 + 红涨绿跌 + 右侧价格轴 + 最新价标签 +
-#    下方变动额副图 + 十字光标 + 缩放/平移/键盘操作。页面必须带齐这些控件与函数。
+#    下方变动额副图 + 十字光标 + 缩放/平移/键盘操作 + 拖动坐标轴调整每格单位长度。
+#    页面必须带齐这些控件与函数。
 for token in (
     "ac-period", "日线", "周线", "月线", "年线",
     "ac-candle-up", "ac-candle-down", "ac-wick-up", "ac-wick-down",
@@ -191,6 +192,11 @@ for token in (
     "xTicks", "yScale", "niceStep", "clampView", "computeZoom", "animateTo",
     "开 ", "高 ", "低 ", "收 ", "涨跌 ",
     'tabindex="0"', 'viewBox="0 0 680 420"',
+    # 坐标轴拖动缩放（横轴左右拖 / 纵轴上下拖，调每格单位长度）
+    "ac-axis-hit-x", "ac-axis-hit-y", "axisZoneAt", "axisDrag",
+    "manualYScale", "niceTicksIn", "minSpanFor", "xUnitTxt", "yRange",
+    "调整横轴每格单位长度", "调整纵轴每格单位长度",
+    "横轴 ", "/格 · 纵轴 ", "（手动）",
 ):
     assert token in zoom_html, f"K 线缺 {token}"
 for ctl in ('data-ac-period="day"', 'data-ac-period="week"',
