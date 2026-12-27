@@ -232,6 +232,9 @@ for token in (
     "manualYScale", "niceTicksIn", "minSpanFor", "xUnitTxt", "yRange",
     "调整横轴每格单位长度", "调整纵轴每格单位长度",
     "横轴 ", "/格 · 纵轴 ", "（手动）",
+    # 绘图区上下拖拽平移价格轴（panY 快照 + dataLo/dataHi 夹取）
+    "panY", "dataLo", "dataHi", "绘图区内拖拽可左右平移时间轴、上下平移价格轴",
+    "touch-action: none",
 ):
     assert token in zoom_html, f"K 线缺 {token}"
 for ctl in ('data-ac-period="day"', 'data-ac-period="week"',

@@ -207,7 +207,7 @@ footer {
 
 /* ---- 可缩放的资产走势 K 线图（行情软件风格） ----
    README 里的 SVG 是静态图，GitHub 会剥离脚本；只有这个页面能交互。
-   横向拖拽用 pan-y 放行：手指竖着划仍然滚页面，横着划才平移图表。 */
+   图内横纵拖拽都要接管，所以 svg 上禁用浏览器手势；图注 / 按钮区仍可滚动页面。 */
 .zoom {
   margin: 12px 0 0;
   touch-action: pan-y;
@@ -216,7 +216,7 @@ footer {
   width: 100%;
   height: auto;
   display: block;
-  touch-action: pan-y;
+  touch-action: none;
   cursor: crosshair;
   user-select: none;
 }
@@ -438,6 +438,7 @@ CHART_JS = r"""
   var xUnitTxt = '—';  // 当前横轴每格单位（xTicks 算完写进来，状态栏用）
   var yRange = null;   // 纵轴手动刻度范围 { lo, hi }；null = 自动贴合可见数据
   var axisDrag = null; // 正在拖动坐标轴：{ id, mode, sx, sy, a, b, yLo, yHi }
+  var panY = null;     // 绘图区拖拽的纵向快照：{ id, sy, lo, hi, active }
 
   var defs = document.createElementNS(NS, 'defs');
   function makeClip(id, y, h) {
@@ -922,6 +923,7 @@ CHART_JS = r"""
     view = clampView(dv);
     yRange = null;
     axisDrag = null;
+    panY = null;
     hoverPx = null;
     hoverPy = null;
     stopAnim();
@@ -977,6 +979,7 @@ CHART_JS = r"""
 
     geom = {
       a: a, b: b, yLo: yLo, yHi: yHi, dec: dec, period: period,
+      dataLo: lo, dataHi: hi,
       lastVis: vis.length ? { cd: vis[vis.length - 1], idx: visIdx[visIdx.length - 1] } : null
     };
 
@@ -1514,7 +1517,14 @@ CHART_JS = r"""
         id: e.pointerId, mode: zone, sx: e.clientX, sy: e.clientY,
         a: view.a, b: view.b, yLo: geom.yLo, yHi: geom.yHi
       };
+      panY = null;
       svg.style.cursor = zone === 'x' ? 'ew-resize' : 'ns-resize';
+    } else if (!zone && Object.keys(pointers).length === 1 && geom) {
+      // 绘图区拖拽：先记下按下时的纵轴范围，竖向移动超过阈值再转手动平移
+      panY = {
+        id: e.pointerId, sy: e.clientY,
+        lo: geom.yLo, hi: geom.yHi, active: false
+      };
     }
     if (svg.setPointerCapture) {
       try { svg.setPointerCapture(e.pointerId); } catch (err) {}
@@ -1542,6 +1552,7 @@ CHART_JS = r"""
 
     if (ids.length >= 2) {
       axisDrag = null;
+      panY = null;
       svg.style.cursor = '';
       var p1 = pointers[ids[0]], p2 = pointers[ids[1]];
       var dist = Math.abs(p1.x - p2.x) || 1;
@@ -1598,6 +1609,29 @@ CHART_JS = r"""
       return;
     }
 
+    // 绘图区上下拖 = 平移价格轴（不是缩放）；左右拖仍然平移时间轴，两者可同时进行。
+    // 按下时快照纵轴范围，竖向位移超过 2px 才转成手动刻度，避免横向拖动时误触。
+    if (panY && panY.id === e.pointerId) {
+      if (!panY.active && Math.abs(e.clientY - panY.sy) > 2) panY.active = true;
+      if (panY.active) {
+        var rng0 = panY.hi - panY.lo;
+        var dyPx = (e.clientY - panY.sy) / r.height * H;
+        // 下拖 = 内容跟着往下走（可见价格区间上移），上拖反之
+        var shift = dyPx / MAIN_H * rng0;
+        var nLo = panY.lo + shift, nHi = panY.hi + shift;
+        // 资产不会是负数：下沿不越过 0
+        if (nLo < 0) { nLo = 0; nHi = rng0; }
+        // 别把数据整段拖出视野：至少留 15% 的可见数据范围在窗口里
+        if (geom && isFinite(geom.dataLo) && isFinite(geom.dataHi)) {
+          var keep = Math.max((geom.dataHi - geom.dataLo) * 0.15, rng0 * 0.05);
+          if (nLo > geom.dataHi - keep) { nLo = geom.dataHi - keep; nHi = nLo + rng0; }
+          if (nHi < geom.dataLo + keep) { nHi = geom.dataLo + keep; nLo = nHi - rng0; }
+          if (nLo < 0) { nLo = 0; nHi = rng0; }
+        }
+        yRange = { lo: nLo, hi: nHi };
+      }
+    }
+
     var dx = (e.clientX - prev.x) / r.width * W;
     var d = -dx / PW * (view.b - view.a);
     view = clampView({ a: view.a + d, b: view.b + d });
@@ -1610,6 +1644,7 @@ CHART_JS = r"""
       axisDrag = null;
       svg.style.cursor = '';
     }
+    if (panY && panY.id === e.pointerId) panY = null;
     if (Object.keys(pointers).length < 2) { lastDist = 0; lastMid = null; }
   }
   svg.addEventListener('pointerup', release);
@@ -2141,7 +2176,7 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
   {fig("curve.svg", "FIRE 进度曲线", "竖虚线是口径调整日，那天目标变了，所以曲线出现台阶。")}
 
   <h2>资产走势</h2>
-  <p class="muted">日 / 周 / 月 / 年 K 线（红涨绿跌 + MA5 / MA10 / MA20 / MA30）：顶栏显示当前或十字光标所在 K 线的开高低收、涨跌与均线值，右侧是价格轴与最新价标签，下方副图是每根 K 线的变动额。2025-06-09 至首条逐日记录（2026-09-24）之间没有逐日数据：按「起点 ¥0，2025-09 入学起每月 1 号存入生活费结余约 ¥1,017，余额按年化 4.3% 逐日复利」虚构补齐（经 2026-03-20 的孤立记录校准），图上用斜纹蜡烛与底色带标为「虚构模拟」，不是真实记录。拖动坐标轴可调整每格单位长度——底部横轴左右拖缩放时间轴，右侧纵轴上下拖缩放价格轴（拖过之后纵轴转为手动刻度，点「复位」或双击回到自动）；滚轮或双指缩放、拖拽平移；方向键平移，+ / − 缩放。</p>
+  <p class="muted">日 / 周 / 月 / 年 K 线（红涨绿跌 + MA5 / MA10 / MA20 / MA30）：顶栏显示当前或十字光标所在 K 线的开高低收、涨跌与均线值，右侧是价格轴与最新价标签，下方副图是每根 K 线的变动额。2025-06-09 至首条逐日记录（2026-09-24）之间没有逐日数据：按「起点 ¥0，2025-09 入学起每月 1 号存入生活费结余约 ¥1,017，余额按年化 4.3% 逐日复利」虚构补齐（经 2026-03-20 的孤立记录校准），图上用斜纹蜡烛与底色带标为「虚构模拟」，不是真实记录。绘图区内拖拽可左右平移时间轴、上下平移价格轴（上下拖过之后纵轴转为手动刻度，点「复位」或双击回到自动）；拖动坐标轴本身则调整每格单位长度——底部横轴左右拖缩放时间轴，右侧纵轴上下拖缩放价格轴；滚轮或双指缩放；方向键平移，+ / − 缩放。</p>
   <figure class="zoom" id="ac-figure">
     <svg id="ac-svg" viewBox="0 0 680 420" tabindex="0" role="img" aria-label="资产走势 K 线（可缩放，可拖动坐标轴，方向键平移，含虚构模拟区间）"></svg>
     <div class="zoom-bar" id="ac-bar">
@@ -2157,7 +2192,7 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
       <button type="button" data-ac-period="month" aria-pressed="false">月线</button>
       <button type="button" data-ac-period="year" aria-pressed="false">年线</button>
     </div>
-    <figcaption>账面值本身，不是收益率。每根 K 线：开 = 上期收盘（首根 = 当期收盘），高 / 低 = 期内每日读数的最大 / 最小，收 = 期末读数——只有每日一个总资产读数，所以日线没有上下影线。日线一根 = 一天（实测或模拟）；周 / 月 / 年线把区间内每日读数合并成一根。下方副图柱 = 每根 K 线的变动额（|收 − 开|），红涨绿跌。斜纹蜡烛与底色带 = 虚构模拟：2025-06-09 起无逐日记录，按「起点 ¥0，2025-09 起每月 1 号存入约 ¥1,017，余额年化 4.3% 复利」补齐（经孤立记录校准），每月存款日会看到一根突增的红蜡烛，不是真实数据；空心圆是孤立记录；虚线表示没有逐日数据。拖动底部横轴 / 右侧纵轴可调整每格单位长度。</figcaption>
+    <figcaption>账面值本身，不是收益率。每根 K 线：开 = 上期收盘（首根 = 当期收盘），高 / 低 = 期内每日读数的最大 / 最小，收 = 期末读数——只有每日一个总资产读数，所以日线没有上下影线。日线一根 = 一天（实测或模拟）；周 / 月 / 年线把区间内每日读数合并成一根。下方副图柱 = 每根 K 线的变动额（|收 − 开|），红涨绿跌。斜纹蜡烛与底色带 = 虚构模拟：2025-06-09 起无逐日记录，按「起点 ¥0，2025-09 起每月 1 号存入约 ¥1,017，余额年化 4.3% 复利」补齐（经孤立记录校准），每月存款日会看到一根突增的红蜡烛，不是真实数据；空心圆是孤立记录；虚线表示没有逐日数据。绘图区内拖拽可左右平移时间轴、上下平移价格轴（上下拖后纵轴转为手动刻度，点「复位」或双击回到自动）；拖动底部横轴 / 右侧纵轴可调整每格单位长度。</figcaption>
   </figure>
   <noscript>{fig("assets.svg", "资产走势（账面值）", "账面值本身，不是收益率。")}</noscript>
   <script id="ac-data" type="application/json">{ac_json}</script>
