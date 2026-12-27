@@ -473,6 +473,12 @@ display:
   assets_curve_anchors:
     - date: "2026-03-20"
       cny: 7206.83
+  # 网页版 K 线的虚构模拟段（2025-06-09 到首条逐日记录之间没有记录）：
+  # 起点按 0 元（高考后暑假），从下面这天（入学）起每月同日存入生活费结余，
+  # 余额按 fire.withdrawal_rate（4.3%）年化逐日复利；月存额由孤立记录
+  # （没有则用首条实测）反解，约 ¥1,017/月——与「月生活费 ¥2,000 攒下约 ¥1,000」相符。
+  # 图上用斜纹蜡烛与底色带标为「虚构模拟」，不是真实记录，不写进 history、不参与任何计算。
+  assets_curve_sim_deposit_start: "2025-09-01"
   # 网页版地址。资产走势图只有网页版能缩放（README 里的 SVG 是静态图，
   # GitHub 会剥离脚本），图注里要链接过去。
   site_url: "https://sayangchun.github.io/FIRE-Progress/"

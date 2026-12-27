@@ -11,6 +11,8 @@
 运行：python tests/test_site.py
 """
 
+import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -161,8 +163,41 @@ with tempfile.TemporaryDirectory() as tmp:
     anchor_html = site.build_page(fake_data(), zoom_cfg_anchor, zoom_hist, Path(tmp))
 assert '"v":7206.83,"k":2' in anchor_html, "孤立记录没进数据"
 assert '"t":284' in anchor_html, "2026-03-20 距起点应为 284 天"
-assert '"v":0.0,"k":1' in anchor_html, "起点锚应标成 k=1"
 assert '"k":0' in anchor_html, "逐日记录应标成 k=0"
+
+
+def ac_points(html_text: str) -> list[dict]:
+    m = re.search(
+        r'<script id="ac-data" type="application/json">(.*?)</script>',
+        html_text, re.S,
+    )
+    return json.loads(m.group(1))
+
+
+def ac_sim_meta(html_text: str) -> dict:
+    m = re.search(
+        r'<script id="ac-sim" type="application/json">(.*?)</script>',
+        html_text, re.S,
+    )
+    return json.loads(m.group(1))
+
+
+# 7.1 无逐日记录段（2025-06-09 → 首条实测前一天）按复利曲线虚构补齐，标成 k=3；
+#     有模拟段时不再画 k=1 起点假设虚线，孤立记录仍保留 k=2 空心圆。
+pts = ac_points(anchor_html)
+sim = [p for p in pts if p["k"] == 3]
+real = [p for p in pts if p["k"] == 0]
+anchors = [p for p in pts if p["k"] == 2]
+assert not any(p["k"] == 1 for p in pts), "有虚构模拟段时不应再有起点假设点"
+assert len(sim) == 472, f"模拟段应覆盖 472 天，实际 {len(sim)}"
+assert sim[0]["t"] == 0 and sim[-1]["t"] == 471, "模拟段应覆盖 2025-06-09 → 2026-09-23"
+assert sim[0]["v"] == 0.0, "模拟起点应为 ¥0"
+assert [p for p in sim if p["t"] == 284][0]["v"] == 7206.83, "模拟曲线应经过孤立记录 ¥7,206.83"
+assert len(anchors) == 1 and anchors[0]["t"] == 284 and anchors[0]["v"] == 7206.83
+assert real[0]["t"] == 472 and real[0]["v"] == 13535.02
+meta = ac_sim_meta(anchor_html)
+assert meta["days"] == 472 and meta["deposit_day"] == 1
+assert abs(meta["annual_rate"] - 0.043) < 1e-9, "模拟应按 4.3% 年化复利"
 
 # 8. 悬停十字光标：鼠标停在图上要能读出那一点的日期与精确到分的资产，
 #    顶栏跟着切到那一根的开高低收、涨跌与均线值。
@@ -206,4 +241,46 @@ for ctl in ('data-ac-period="day"', 'data-ac-period="week"',
 # 红涨绿跌：涨用红（--k-up）、跌用绿（--k-down），与页面盈亏配色分开
 assert "--k-up: #dc2626" in zoom_html and "--k-down: #16a34a" in zoom_html, "K 线红涨绿跌配色缺失"
 
-print("静态页冒烟测试通过（资产遍历 / 进度条一致 / 隐私遮蔽 / 无 None / 十字光标 / K 线周期均线副图）")
+# 10. 虚构模拟段（2025-06-09 → 首条逐日记录）：
+#     起点 ¥0，2025-09 入学起每月 1 号存入生活费结余（约 ¥1,017），余额按 4.3% 年化逐日复利；
+#     月存额由孤立记录反解；图上用斜纹蜡烛 + 底色带 + 图例 + 顶栏标签标成「虚构模拟」。
+sim_cfg = FakeCfg({
+    "fire": {"currency_symbol": "¥", "withdrawal_rate": 0.043},
+    "privacy": {"mode": "full"},
+    "sources": {"sp500": {"repo": "SayangChun/sp500-dca"}},
+    "display": {
+        "assets_curve_origin_date": "2025-06-09",
+        "assets_curve_origin_cny": 0,
+        "assets_curve_anchors": [{"date": "2026-03-20", "cny": 7206.83}],
+        "assets_curve_sim_deposit_start": "2025-09-01",
+    },
+})
+with tempfile.TemporaryDirectory() as tmp:
+    sim_html = site.build_page(fake_data(), sim_cfg, zoom_hist, Path(tmp))
+meta = ac_sim_meta(sim_html)
+assert meta["monthly_cny"] == 1016.56, f"月存额应由孤立记录反解为 ¥1,016.56，实际 {meta}"
+assert meta["deposit_start"] == "2025-09-01" and meta["deposit_day"] == 1
+sim = [p for p in ac_points(sim_html) if p["k"] == 3]
+by_t = {p["t"]: p["v"] for p in sim}
+assert len(sim) == 472
+# 2025-09-01 是 t=84：之前 0 元（暑假），当天跳到约 ¥1,017（每月突增日）
+assert by_t[83] == 0.0 and by_t[84] == 1016.68, (by_t[83], by_t[84])
+assert by_t[284] == 7206.83, "2026-03-20 应正好落在孤立记录上"
+jumps = [t for t in range(1, 472) if by_t[t] - by_t[t - 1] > 900]
+assert len(jumps) == 13, f"2025-09 到 2026-09 应有 13 次月度突增，实际 {jumps}"
+assert jumps[0] == 84
+# 非突增日只涨复利：4.3% 年化 → 0.011535%/天
+for t in range(1, 472):
+    if t in jumps or by_t[t - 1] <= 0:
+        continue
+    ratio = by_t[t] / by_t[t - 1]
+    assert abs(ratio - 1.00011535) < 5e-5, (t, ratio)
+for token in (
+    "ac-sim-band", "ac-sim-edge", "ac-sim-label", "ac-sim-candle", "ac-sim-bar",
+    "acPatSimUp", "acPatSimDown", "ac-ma-sim", "ac-head-sim", "ac-legend-sim",
+    "simMeta", "firstSimT", "seriesPts", "simDays",
+    "虚构模拟", "模拟 ", "（虚构）", "月存 ", "当月存入", "含模拟 ",
+):
+    assert token in sim_html, f"虚构模拟段缺 {token}"
+
+print("静态页冒烟测试通过（资产遍历 / 进度条一致 / 隐私遮蔽 / 无 None / 十字光标 / K 线周期均线副图 / 虚构模拟段）")

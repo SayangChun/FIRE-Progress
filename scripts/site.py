@@ -58,6 +58,8 @@ CSS = """
   --k-ma10: #2563eb;
   --k-ma20: #c026d3;
   --k-ma30: #059669;
+  --k-sim: #b45309;
+  --k-sim-soft: rgba(180, 83, 9, 0.07);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -81,6 +83,8 @@ CSS = """
     --k-ma10: #60a5fa;
     --k-ma20: #e879f9;
     --k-ma30: #34d399;
+    --k-sim: #fbbf24;
+    --k-sim-soft: rgba(251, 191, 36, 0.07);
   }
 }
 * { box-sizing: border-box; }
@@ -257,8 +261,8 @@ footer {
 }
 /* 图表里的文字统一用系统无衬线，数字等宽对齐 */
 .ac-tick, .ac-matxt, .ac-head-title, .ac-head-item, .ac-head-muted,
-.ac-head-up, .ac-head-down, .ac-head-flat, .ac-legend,
-.ac-tag-txt, .ac-sub-label {
+.ac-head-up, .ac-head-down, .ac-head-flat, .ac-head-sim, .ac-legend,
+.ac-sim-label, .ac-tag-txt, .ac-sub-label {
   font-family: ui-sans-serif, system-ui, -apple-system, "PingFang SC", "Segoe UI", sans-serif;
 }
 .ac-tick { fill: var(--muted); }
@@ -287,6 +291,20 @@ footer {
 .ac-ma10t { fill: var(--k-ma10); }
 .ac-ma20t { fill: var(--k-ma20); }
 .ac-ma30t { fill: var(--k-ma30); }
+/* 虚构模拟区间（无逐日记录，按复利曲线补齐）：底色带 + 斜纹蜡烛 + 虚线均线 */
+.ac-sim-band { fill: var(--k-sim-soft); }
+.ac-sim-edge { stroke: var(--k-sim); stroke-width: 1; stroke-dasharray: 4 3; opacity: 0.65; }
+.ac-sim-label { fill: var(--k-sim); font-weight: 600; }
+.ac-patbg-up { fill: var(--k-up); opacity: 0.18; }
+.ac-patbg-down { fill: var(--k-down); opacity: 0.18; }
+.ac-patbg-flat { fill: var(--k-flat); opacity: 0.18; }
+.ac-patline-up { stroke: var(--k-up); stroke-width: 1.2; opacity: 0.85; }
+.ac-patline-down { stroke: var(--k-down); stroke-width: 1.2; opacity: 0.85; }
+.ac-patline-flat { stroke: var(--k-flat); stroke-width: 1.2; opacity: 0.85; }
+.ac-sim-bar-up { opacity: 0.75; }
+.ac-sim-bar-down { opacity: 0.75; }
+.ac-sim-bar-flat { opacity: 0.6; }
+.ac-ma-sim { stroke-dasharray: 3 3; opacity: 0.55; }
 /* 顶栏：日期 + 开高低收 + 涨跌 + 均线值 */
 .ac-head-title { fill: var(--fg); font-weight: 600; }
 .ac-head-item { fill: var(--fg); }
@@ -294,7 +312,9 @@ footer {
 .ac-head-up { fill: var(--k-up); }
 .ac-head-down { fill: var(--k-down); }
 .ac-head-flat { fill: var(--muted); }
+.ac-head-sim { fill: var(--k-sim); }
 .ac-legend { fill: var(--muted); }
+.ac-legend-sim { fill: var(--k-sim); }
 /* 无逐日数据的虚线与孤立记录 */
 .ac-ghost {
   fill: none;
@@ -380,10 +400,23 @@ CHART_JS = r"""
   var XLABEL_Y = SUB_B + 16;
   var t0 = pts[0].t, t1 = pts[pts.length - 1].t;
 
-  // 只有逐日实测（k=0）才画 K 线；k=1 起点假设、k=2 孤立记录仍画虚线/空心圆
-  var realPts = [];
-  for (var r0 = 0; r0 < pts.length; r0++) if (pts[r0].k === 0) realPts.push(pts[r0]);
+  // 只有逐日实测（k=0）与虚构模拟（k=3）才画 K 线；
+  // k=1 起点假设、k=2 孤立记录仍画虚线/空心圆
+  var realPts = [], simPts = [];
+  for (var r0 = 0; r0 < pts.length; r0++) {
+    if (pts[r0].k === 0) realPts.push(pts[r0]);
+    else if (pts[r0].k === 3) simPts.push(pts[r0]);
+  }
+  var seriesPts = simPts.concat(realPts);
+  seriesPts.sort(function (p, q) { return p.t - q.t; });
   var firstRealT = realPts.length ? realPts[0].t : t0;
+  var firstSimT = simPts.length ? simPts[0].t : null;
+  // 模拟段的假设参数（月存额、年化、存款日）由 Python 侧算好内嵌
+  var simMeta = null;
+  var simEl = document.getElementById('ac-sim');
+  if (simEl) {
+    try { simMeta = JSON.parse(simEl.textContent || 'null'); } catch (e) {}
+  }
 
   var PERIOD_LABEL = { day: '日线', week: '周线', month: '月线', year: '年线' };
   var MA_DEFS = [
@@ -398,7 +431,7 @@ CHART_JS = r"""
   var mas = [];
   var view = { a: t0, b: t1 };
   var bounds = { lo: t0, hi: t1 };
-  var meta = { hasGhost: false, hasAnchor: false, realCount: 0 };
+  var meta = { hasAssume: false, hasAnchor: false, hasSim: false, realCount: 0, simCount: 0 };
   var geom = null;     // draw() 算完坐标映射后写进来，drawHover() 读
   var hoverPx = null;  // 指针在 viewBox 下的 x / y；null = 不显示十字光标
   var hoverPy = null;
@@ -420,6 +453,23 @@ CHART_JS = r"""
   }
   makeClip('acClipMain', PT, MAIN_H);
   makeClip('acClipSub', SUB_T, SUB_H);
+  // 虚构模拟段用斜纹填充：和实心蜡烛（实测）一眼能分开
+  function makeSimPattern(id, dir) {
+    var sp = document.createElementNS(NS, 'pattern');
+    sp.setAttribute('id', id);
+    sp.setAttribute('width', 4);
+    sp.setAttribute('height', 4);
+    sp.setAttribute('patternUnits', 'userSpaceOnUse');
+    sp.setAttribute('patternTransform', 'rotate(45)');
+    sp.appendChild(el('rect', { width: 4, height: 4, 'class': 'ac-patbg-' + dir }));
+    sp.appendChild(el('line', {
+      x1: 0, y1: 0, x2: 0, y2: 4, 'class': 'ac-patline-' + dir
+    }));
+    defs.appendChild(sp);
+  }
+  makeSimPattern('acPatSimUp', 'up');
+  makeSimPattern('acPatSimDown', 'down');
+  makeSimPattern('acPatSimFlat', 'flat');
   svg.appendChild(defs);
 
   // 顶栏单独一层：悬停只改文字，不重画 K 线
@@ -565,15 +615,16 @@ CHART_JS = r"""
   // 高/低 = 期内每日读数的最大/最小，收 = 期末读数。
   function buildCandles() {
     var groups = [], cur = null, i;
-    for (i = 0; i < realPts.length; i++) {
-      var p = realPts[i];
+    for (i = 0; i < seriesPts.length; i++) {
+      var p = seriesPts[i];
       var iso = fmtDate(p.t);
       var key = groupKeyOf(iso);
       if (!cur || cur.key !== key) {
-        cur = { key: key, pts: [], firstIso: iso, lastIso: iso };
+        cur = { key: key, pts: [], firstIso: iso, lastIso: iso, simDays: 0, realDays: 0 };
         groups.push(cur);
       }
-      cur.pts.push({ t: p.t, v: p.v });
+      cur.pts.push({ t: p.t, v: p.v, k: p.k });
+      if (p.k === 3) cur.simDays++; else cur.realDays++;
       cur.lastIso = iso;
     }
     var out = [], prevClose = null;
@@ -602,9 +653,13 @@ CHART_JS = r"""
         title = g.lastIso.slice(0, 4) + ' 年';
         range = g.firstIso.slice(5) + ' ~ ' + g.lastIso.slice(5);
       }
+      var allSim = g.realDays === 0 && g.simDays > 0;
       out.push({
         t: g.pts[g.pts.length - 1].t,
-        v: lastV, k: 0, o: open, h: hi, l: lo, c: lastV,
+        v: lastV, k: allSim ? 3 : 0,
+        sim: allSim, mixed: g.simDays > 0 && g.realDays > 0,
+        simDays: g.simDays, realDays: g.realDays,
+        o: open, h: hi, l: lo, c: lastV,
         up: lastV >= open, title: title, range: range,
         days: g.pts.length, firstIso: g.firstIso, lastIso: g.lastIso
       });
@@ -852,10 +907,11 @@ CHART_JS = r"""
     period = p;
     candles = buildCandles();
     mas = computeMas();
-    meta = { hasGhost: false, hasAnchor: false, realCount: 0 };
+    meta = { hasAssume: false, hasAnchor: false, hasSim: false, realCount: 0, simCount: 0 };
     for (var i = 0; i < pts.length; i++) {
-      if (pts[i].k !== 0) meta.hasGhost = true;
+      if (pts[i].k === 1) meta.hasAssume = true;
       if (pts[i].k === 2) meta.hasAnchor = true;
+      if (pts[i].k === 3) { meta.hasSim = true; meta.simCount++; }
       if (pts[i].k === 0) meta.realCount++;
     }
     var dv = defaultView();
@@ -907,9 +963,11 @@ CHART_JS = r"""
         if (mv[mj] != null && candles[mj].t >= a && candles[mj].t <= b) addV(mv[mj]);
       }
     }
-    // 可见的孤立记录 / 起点假设也纳入纵轴范围
+    // 可见的孤立记录 / 起点假设也纳入纵轴范围（模拟点已在 candles 里）
     for (var pi = 0; pi < pts.length; pi++) {
-      if (pts[pi].k !== 0 && pts[pi].t >= a && pts[pi].t <= b) addV(pts[pi].v);
+      if ((pts[pi].k === 1 || pts[pi].k === 2) && pts[pi].t >= a && pts[pi].t <= b) {
+        addV(pts[pi].v);
+      }
     }
     if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }
     if (hi - lo < 1e-6) hi = lo + Math.max(1, Math.abs(lo) * 0.01);
@@ -978,10 +1036,59 @@ CHART_JS = r"""
     var gSub = el('g', { 'clip-path': 'url(#acClipSub)' });
     plot.appendChild(gSub);
 
+    // 虚构模拟区间：底色带 + 与实测的分界线（起点 → 首条实测前一天）
+    if (simPts.length && firstSimT != null) {
+      var bx0 = tx(firstSimT), bx1 = tx(firstRealT);
+      var bandL = Math.max(PL, bx0), bandR = Math.min(PL + PW, bx1);
+      if (bandR > bandL) {
+        gMain.appendChild(el('rect', {
+          'class': 'ac-sim-band', x: bandL.toFixed(1), y: PT,
+          width: (bandR - bandL).toFixed(1), height: MAIN_H
+        }));
+        gSub.appendChild(el('rect', {
+          'class': 'ac-sim-band', x: bandL.toFixed(1), y: SUB_T,
+          width: (bandR - bandL).toFixed(1), height: SUB_H
+        }));
+        var simLbl = '虚构模拟 · 无逐日记录，按复利曲线补齐';
+        if (simMeta) {
+          simLbl = '虚构模拟 · 无逐日记录：每月 ' + simMeta.deposit_day + ' 号存约 ' +
+            money(simMeta.monthly_cny, 0) + '，余额按年化 ' +
+            (simMeta.annual_rate * 100).toFixed(1) + '% 复利';
+        }
+        if (bandR - bandL >= textW(simLbl, 9.5) + 8) {
+          gMain.appendChild(el('text', {
+            'class': 'ac-sim-label', x: (bandL + 4).toFixed(1), y: (PT + 12).toFixed(1),
+            'font-size': 9.5
+          }, simLbl));
+        } else if (bandR - bandL >= 34) {
+          gMain.appendChild(el('text', {
+            'class': 'ac-sim-label', x: (bandL + 4).toFixed(1), y: (PT + 12).toFixed(1),
+            'font-size': 9.5
+          }, '虚构模拟'));
+        }
+      }
+      if (bx1 >= PL && bx1 <= PL + PW) {
+        gMain.appendChild(el('line', {
+          'class': 'ac-sim-edge', x1: bx1.toFixed(1), y1: PT,
+          x2: bx1.toFixed(1), y2: PT + MAIN_H
+        }));
+        gSub.appendChild(el('line', {
+          'class': 'ac-sim-edge', x1: bx1.toFixed(1), y1: SUB_T,
+          x2: bx1.toFixed(1), y2: SUB_B
+        }));
+      }
+    }
+
     // 无逐日数据的部分：起点假设 → 孤立记录 → 第一条实测，虚线相连
+    // 模拟区间已经盖住的那段不再画虚线（孤立记录仍在模拟曲线上画空心圆）
     var ghostPts = [];
-    for (var qi = 0; qi < pts.length; qi++) if (pts[qi].k !== 0) ghostPts.push(pts[qi]);
-    if (realPts.length) ghostPts.push(realPts[0]);
+    for (var qi = 0; qi < pts.length; qi++) {
+      var qk = pts[qi].k;
+      if (qk !== 1 && qk !== 2) continue;
+      if (firstSimT != null && pts[qi].t >= firstSimT) continue;
+      ghostPts.push(pts[qi]);
+    }
+    if (realPts.length && firstSimT == null) ghostPts.push(realPts[0]);
     ghostPts.sort(function (p, q) { return p.t - q.t; });
     var gd = '', gn = 0;
     for (var gi = 0; gi < ghostPts.length; gi++) {
@@ -1023,17 +1130,38 @@ CHART_JS = r"""
       }
       var top = Math.min(yO, yC), bot = Math.max(yO, yC), bh = bot - top;
       if (bh < 1) { top = (yO + yC) / 2 - 0.5; bh = 1; }
-      gMain.appendChild(el('rect', {
-        x: (cx - width / 2).toFixed(2), y: top.toFixed(2),
-        width: width.toFixed(2), height: bh.toFixed(2),
-        'class': 'ac-candle-' + dir
-      }));
+      if (cd.sim) {
+        gMain.appendChild(el('rect', {
+          x: (cx - width / 2).toFixed(2), y: top.toFixed(2),
+          width: width.toFixed(2), height: bh.toFixed(2),
+          'class': 'ac-sim-candle ac-sim-' + dir,
+          'fill': 'url(#acPatSim' + (dir === 'up' ? 'Up' : dir === 'down' ? 'Down' : 'Flat') + ')'
+        }));
+      } else {
+        gMain.appendChild(el('rect', {
+          x: (cx - width / 2).toFixed(2), y: top.toFixed(2),
+          width: width.toFixed(2), height: bh.toFixed(2),
+          'class': 'ac-candle-' + dir
+        }));
+      }
     }
 
-    // 均线（画在 K 线之上）
+    // 均线（画在 K 线之上）：模拟区间段用虚线弱化，实测段实线
+    var lastSimIdx = -1;
+    for (var ls = 0; ls < candles.length; ls++) if (candles[ls].sim) lastSimIdx = ls;
     for (var mk = 0; mk < mas.length; mk++) {
-      var mv2 = mas[mk].vals, md = '', started = false;
-      for (var mq = 0; mq < mv2.length; mq++) {
+      var mv2 = mas[mk].vals;
+      if (lastSimIdx >= 1) {
+        var sd = '', sstarted = false;
+        for (var sq = 0; sq <= lastSimIdx; sq++) {
+          if (mv2[sq] == null) continue;
+          sd += (sstarted ? 'L' : 'M') + tx(candles[sq].t).toFixed(1) + ',' + vy(mv2[sq]).toFixed(1);
+          sstarted = true;
+        }
+        if (sd) gMain.appendChild(el('path', { d: sd, 'class': 'ac-ma ac-ma-sim ' + mas[mk].cls }));
+      }
+      var md = '', started = false;
+      for (var mq = Math.max(0, lastSimIdx); mq < mv2.length; mq++) {
         if (mv2[mq] == null) continue;
         md += (started ? 'L' : 'M') + tx(candles[mq].t).toFixed(1) + ',' + vy(mv2[mq]).toFixed(1);
         started = true;
@@ -1056,11 +1184,20 @@ CHART_JS = r"""
       var schg = sb.c - sb.o;
       var sdir = schg > 0 ? 'up' : schg < 0 ? 'down' : 'flat';
       var sbh = Math.max(1, Math.abs(schg) / maxChg * subInner);
-      gSub.appendChild(el('rect', {
-        x: (sx - width / 2).toFixed(2), y: (SUB_B - sbh).toFixed(2),
-        width: width.toFixed(2), height: sbh.toFixed(2),
-        'class': 'ac-bar-' + sdir
-      }));
+      if (sb.sim) {
+        gSub.appendChild(el('rect', {
+          x: (sx - width / 2).toFixed(2), y: (SUB_B - sbh).toFixed(2),
+          width: width.toFixed(2), height: sbh.toFixed(2),
+          'class': 'ac-sim-bar ac-sim-bar-' + sdir,
+          'fill': 'url(#acPatSim' + (sdir === 'up' ? 'Up' : sdir === 'down' ? 'Down' : 'Flat') + ')'
+        }));
+      } else {
+        gSub.appendChild(el('rect', {
+          x: (sx - width / 2).toFixed(2), y: (SUB_B - sbh).toFixed(2),
+          width: width.toFixed(2), height: sbh.toFixed(2),
+          'class': 'ac-bar-' + sdir
+        }));
+      }
     }
     plot.appendChild(el('text', {
       'class': 'ac-sub-label', x: PL + 4, y: SUB_T + 12, 'font-size': 9.5
@@ -1112,8 +1249,11 @@ CHART_JS = r"""
             ? fmtDate(vis[0].t)
             : fmtDate(vis[0].t) + ' → ' + fmtDate(vis[vis.length - 1].t))
         : '—';
-      spanEl.textContent = PERIOD_LABEL[period] + ' · 可见 ' + vis.length + ' 根 · 横轴 ' +
-        xUnitTxt + '/格 · 纵轴 ' + money(step, dec) + '/格' + (yRange ? '（手动）' : '');
+      var visSim = 0;
+      for (var vs = 0; vs < vis.length; vs++) if (vis[vs].sim) visSim++;
+      spanEl.textContent = PERIOD_LABEL[period] + ' · 可见 ' + vis.length + ' 根' +
+        (visSim ? '（模拟 ' + visSim + '）' : '') + ' · 横轴 ' + xUnitTxt + '/格 · 纵轴 ' +
+        money(step, dec) + '/格' + (yRange ? '（手动）' : '');
       spanEl.title = rng;
     }
 
@@ -1133,46 +1273,81 @@ CHART_JS = r"""
     }
   }
 
-  function drawGhostLegend(parent, y) {
-    if (!meta.hasGhost) return;
+  function drawLegend(parent, y) {
     var gx = PL;
+    // 实测：实心色块
     parent.appendChild(el('rect', { x: gx, y: y - 8, width: 8, height: 8, 'class': 'ac-candle-up' }));
     var t1s = '实测 ' + meta.realCount + ' 天';
     parent.appendChild(el('text', { 'class': 'ac-legend', x: gx + 12, y: y, 'font-size': 9.5 }, t1s));
     gx += 12 + textW(t1s, 9.5) + 14;
-    parent.appendChild(el('line', { x1: gx, y1: y - 3, x2: gx + 18, y2: y - 3, 'class': 'ac-ghost' }));
-    parent.appendChild(el('text', { 'class': 'ac-legend', x: gx + 23, y: y, 'font-size': 9.5 }, '无逐日数据'));
-    gx += 23 + textW('无逐日数据', 9.5) + 14;
+    if (meta.hasSim) {
+      // 虚构模拟：斜纹色块
+      parent.appendChild(el('rect', {
+        x: gx, y: y - 8, width: 8, height: 8, 'class': 'ac-sim-candle ac-sim-up',
+        'fill': 'url(#acPatSimUp)'
+      }));
+      var tsim = '模拟 ' + meta.simCount + ' 天（虚构）';
+      parent.appendChild(el('text', {
+        'class': 'ac-legend ac-legend-sim', x: gx + 12, y: y, 'font-size': 9.5
+      }, tsim));
+      gx += 12 + textW(tsim, 9.5) + 14;
+    }
+    if (meta.hasAssume) {
+      parent.appendChild(el('line', { x1: gx, y1: y - 3, x2: gx + 18, y2: y - 3, 'class': 'ac-ghost' }));
+      parent.appendChild(el('text', { 'class': 'ac-legend', x: gx + 23, y: y, 'font-size': 9.5 }, '无逐日数据'));
+      gx += 23 + textW('无逐日数据', 9.5) + 14;
+    }
     if (meta.hasAnchor) {
       parent.appendChild(el('circle', { cx: gx + 3, cy: y - 3, r: 3, 'class': 'ac-anchor' }));
       parent.appendChild(el('text', { 'class': 'ac-legend', x: gx + 10, y: y, 'font-size': 9.5 }, '孤立记录'));
     }
   }
 
-  // 顶栏：第 1 行是日期/周期 + 开高低收 + 涨跌，第 2 行是均线值，第 3 行是虚线与孤立记录图例。
+  function pushOhlcSegs(segs, cd) {
+    segs.push({ cls: 'ac-head-item', size: 10, text: '开 ' + fmtNum(cd.o, 2) });
+    segs.push({ cls: 'ac-head-item', size: 10, text: '高 ' + fmtNum(cd.h, 2) });
+    segs.push({ cls: 'ac-head-item', size: 10, text: '低 ' + fmtNum(cd.l, 2) });
+    segs.push({ cls: 'ac-head-item', size: 10, text: '收 ' + fmtNum(cd.c, 2) });
+    var chg = cd.c - cd.o;
+    var pctChg = cd.o ? chg / cd.o * 100 : 0;
+    var dir = chg > 0 ? 'up' : chg < 0 ? 'down' : 'flat';
+    var pctTxt = Math.abs(pctChg) < 0.005
+      ? '0.00%'
+      : (pctChg > 0 ? '+' : '-') + Math.abs(pctChg).toFixed(2) + '%';
+    segs.push({
+      cls: 'ac-head-' + dir, size: 10, weight: 600,
+      text: '涨跌 ' + (chg >= 0 ? '+' : '-') + '¥' + fmtNum(Math.abs(chg), 2) +
+            ' (' + pctTxt + ')'
+    });
+  }
+
+  // 顶栏：第 1 行是日期/周期 + 开高低收 + 涨跌，第 2 行是均线值，第 3 行是图例。
   // 不悬停时显示视野里最后一根，悬停时切到十字光标所在的那一根。
   function renderHeader(cd, idx) {
     while (headG.firstChild) headG.removeChild(headG.firstChild);
     if (!cd) return;
     var segs = [], mx = PL, d, v, txt;
-    if (cd.k === 0) {
+    if (cd.k === 0 || cd.k === 3) {
       segs.push({ cls: 'ac-head-title', size: 11, text: cd.title });
       if (cd.range) segs.push({ cls: 'ac-head-muted', size: 9.5, text: cd.range });
-      segs.push({ cls: 'ac-head-item', size: 10, text: '开 ' + fmtNum(cd.o, 2) });
-      segs.push({ cls: 'ac-head-item', size: 10, text: '高 ' + fmtNum(cd.h, 2) });
-      segs.push({ cls: 'ac-head-item', size: 10, text: '低 ' + fmtNum(cd.l, 2) });
-      segs.push({ cls: 'ac-head-item', size: 10, text: '收 ' + fmtNum(cd.c, 2) });
-      var chg = cd.c - cd.o;
-      var pctChg = cd.o ? chg / cd.o * 100 : 0;
-      var dir = chg > 0 ? 'up' : chg < 0 ? 'down' : 'flat';
-      var pctTxt = Math.abs(pctChg) < 0.005
-        ? '0.00%'
-        : (pctChg > 0 ? '+' : '-') + Math.abs(pctChg).toFixed(2) + '%';
-      segs.push({
-        cls: 'ac-head-' + dir, size: 10, weight: 600,
-        text: '涨跌 ' + (chg >= 0 ? '+' : '-') + '¥' + fmtNum(Math.abs(chg), 2) +
-              ' (' + pctTxt + ')'
-      });
+      pushOhlcSegs(segs, cd);
+      if (cd.k === 3) {
+        var simTxt = '虚构模拟';
+        if (simMeta) {
+          var isDeposit = cd.simDays === 1 &&
+            (cd.c - cd.o) > simMeta.monthly_cny * 0.5;
+          simTxt += isDeposit
+            ? ' · 当月存入 ' + money(simMeta.monthly_cny, 0)
+            : ' · 月存 ' + money(simMeta.monthly_cny, 0) + '（' +
+              simMeta.deposit_day + ' 号）';
+        }
+        segs.push({ cls: 'ac-head-sim', size: 10, weight: 600, text: simTxt });
+      } else if (cd.mixed) {
+        segs.push({
+          cls: 'ac-head-sim', size: 10, weight: 600,
+          text: '含模拟 ' + cd.simDays + ' 天'
+        });
+      }
       drawSegs(headG, 15, segs, 9);
       for (d = 0; d < mas.length; d++) {
         v = idx >= 0 ? mas[d].vals[idx] : null;
@@ -1198,7 +1373,7 @@ CHART_JS = r"""
         mx += textW(txt, 10) + 12;
       }
     }
-    drawGhostLegend(headG, 48);
+    drawLegend(headG, 48);
   }
 
   function defaultHeader() {
@@ -1230,7 +1405,8 @@ CHART_JS = r"""
     }
     for (i = 0; i < pts.length; i++) {
       var p = pts[i];
-      if (p.k === 0 || p.t < geom.a || p.t > geom.b) continue;
+      // 模拟点（k=3）已经做成 K 线了，这里只吸附剩下的孤立记录 / 起点假设
+      if (p.k === 0 || p.k === 3 || p.t < geom.a || p.t > geom.b) continue;
       var d2 = Math.abs(tx(p.t) - hoverPx);
       if (d2 < bestD) { bestD = d2; best = p; bestIdx = -1; }
     }
@@ -1265,7 +1441,8 @@ CHART_JS = r"""
     }
 
     // 底部轴：吸附到的那根 K 线的日期 / 周期
-    var dTxt = best.k === 0 ? best.title : fmtDate(best.t);
+    var dTxt = (best.k === 0 || best.k === 3) ? best.title : fmtDate(best.t);
+    if (best.k === 3) dTxt += ' · 模拟';
     var dtw = textW(dTxt, 9.5) + 12;
     var dx = Math.min(Math.max(cx - dtw / 2, PL), PL + PW - dtw);
     hoverG.appendChild(el('rect', {
@@ -1724,6 +1901,7 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
     # masked 模式不传：金额都不给看，更不该塞进页面源码。
     ac_base = ""
     ac_pts: list[dict] = []
+    ac_sim: dict | None = None
     ac_rows = sorted(
         (r for r in history if r.get("date") and r.get("total_cny") is not None),
         key=lambda r: r["date"],
@@ -1748,8 +1926,62 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
         ac_base = min(candidates)
         base_ord = _date.fromisoformat(ac_base).toordinal()
 
-        # k：0 = 逐日实测，1 = 起点假设，2 = 孤立记录
-        if od and ov is not None:
+        # k：0 = 逐日实测，1 = 起点假设，2 = 孤立记录，3 = 虚构模拟
+        # 无逐日记录区间（起点 → 首条实测前一天）按「起点 0 元；从入学起每月同日存入
+        # 生活费结余；余额按 fire.withdrawal_rate 年化逐日复利」虚构补齐。
+        # 月存额由区间内最早的孤立记录（没有则用首条实测）反解——约 ¥1,017/月。
+        sim_pts: list[dict] = []
+        first_real_ord = _date.fromisoformat(ac_rows[0]["date"]).toordinal()
+        sim_start_ord = (
+            _date.fromisoformat(od).toordinal() if (od and ov is not None) else None
+        )
+        if sim_start_ord is not None and sim_start_ord < first_real_ord:
+            dep_raw = str(disp.get("assets_curve_sim_deposit_start") or "").strip()
+            if dep_raw:
+                dep_start = _date.fromisoformat(dep_raw)
+            else:
+                # 默认：起点所在月份的次月 1 号
+                odate = _date.fromisoformat(od)
+                y, m = odate.year, odate.month + 1
+                if m > 12:
+                    y, m = y + 1, 1
+                dep_start = _date(y, m, 1)
+            dep_start_ord = dep_start.toordinal()
+            dep_day = dep_start.day
+            annual = float((cfg.get("fire") or {}).get("withdrawal_rate") or 0.043)
+            daily = (1.0 + annual) ** (1.0 / 365.0) - 1.0
+
+            def _sim_series(end_ord: int, deposit: float) -> list[tuple[int, float]]:
+                out: list[tuple[int, float]] = []
+                v = 0.0
+                for d in range(sim_start_ord, end_ord + 1):
+                    dt = _date.fromordinal(d)
+                    if d >= dep_start_ord and dt.day == dep_day:
+                        v += deposit
+                    v *= 1.0 + daily
+                    out.append((d, v))
+                return out
+
+            # 校准点：区间内最早的孤立记录；没有就用首条实测
+            cal_ord, cal_val = first_real_ord, float(ac_rows[0]["total_cny"])
+            for a in sorted(anchors, key=lambda x: x["date"]):
+                ao = _date.fromisoformat(a["date"]).toordinal()
+                if sim_start_ord < ao < first_real_ord:
+                    cal_ord, cal_val = ao, float(a["cny"])
+                    break
+            unit_val = _sim_series(cal_ord, 1.0)[-1][1]
+            monthly = cal_val / unit_val if unit_val > 0 else 0.0
+            for d, v in _sim_series(first_real_ord - 1, monthly):
+                sim_pts.append({"t": d - base_ord, "v": round(v, 2), "k": 3})
+            ac_sim = {
+                "monthly_cny": round(monthly, 2),
+                "annual_rate": annual,
+                "deposit_start": dep_start.isoformat(),
+                "deposit_day": dep_day,
+                "days": len(sim_pts),
+            }
+
+        if od and ov is not None and not sim_pts:
             ac_pts.append(
                 {
                     "t": _date.fromisoformat(od).toordinal() - base_ord,
@@ -1757,6 +1989,7 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
                     "k": 1,
                 }
             )
+        ac_pts.extend(sim_pts)
         for a in anchors:
             ac_pts.append(
                 {
@@ -1775,6 +2008,9 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
             )
         ac_pts.sort(key=lambda p: p["t"])
     ac_json = json.dumps(ac_pts, ensure_ascii=False, separators=(",", ":"))
+    ac_sim_json = (
+        json.dumps(ac_sim, ensure_ascii=False, separators=(",", ":")) if ac_sim else "null"
+    )
 
     # ---- 挂图（《要钱还是要生活》）：当前实际收支 + 投资收入
     wc = data.get("wall_chart") or {}
@@ -1905,9 +2141,9 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
   {fig("curve.svg", "FIRE 进度曲线", "竖虚线是口径调整日，那天目标变了，所以曲线出现台阶。")}
 
   <h2>资产走势</h2>
-  <p class="muted">日 / 周 / 月 / 年 K 线（红涨绿跌 + MA5 / MA10 / MA20 / MA30）：顶栏显示当前或十字光标所在 K 线的开高低收、涨跌与均线值，右侧是价格轴与最新价标签，下方副图是每根 K 线的变动额。拖动坐标轴可调整每格单位长度——底部横轴左右拖缩放时间轴，右侧纵轴上下拖缩放价格轴（拖过之后纵轴转为手动刻度，点「复位」或双击回到自动）；滚轮或双指缩放、拖拽平移；方向键平移，+ / − 缩放。</p>
+  <p class="muted">日 / 周 / 月 / 年 K 线（红涨绿跌 + MA5 / MA10 / MA20 / MA30）：顶栏显示当前或十字光标所在 K 线的开高低收、涨跌与均线值，右侧是价格轴与最新价标签，下方副图是每根 K 线的变动额。2025-06-09 至首条逐日记录（2026-09-24）之间没有逐日数据：按「起点 ¥0，2025-09 入学起每月 1 号存入生活费结余约 ¥1,017，余额按年化 4.3% 逐日复利」虚构补齐（经 2026-03-20 的孤立记录校准），图上用斜纹蜡烛与底色带标为「虚构模拟」，不是真实记录。拖动坐标轴可调整每格单位长度——底部横轴左右拖缩放时间轴，右侧纵轴上下拖缩放价格轴（拖过之后纵轴转为手动刻度，点「复位」或双击回到自动）；滚轮或双指缩放、拖拽平移；方向键平移，+ / − 缩放。</p>
   <figure class="zoom" id="ac-figure">
-    <svg id="ac-svg" viewBox="0 0 680 420" tabindex="0" role="img" aria-label="资产走势 K 线（可缩放，可拖动坐标轴，方向键平移）"></svg>
+    <svg id="ac-svg" viewBox="0 0 680 420" tabindex="0" role="img" aria-label="资产走势 K 线（可缩放，可拖动坐标轴，方向键平移，含虚构模拟区间）"></svg>
     <div class="zoom-bar" id="ac-bar">
       <button type="button" data-ac="out" aria-label="缩小">−</button>
       <button type="button" data-ac="in" aria-label="放大">+</button>
@@ -1921,11 +2157,12 @@ def build_page(data: dict, cfg, history: list[dict], out_dir: Path) -> str:
       <button type="button" data-ac-period="month" aria-pressed="false">月线</button>
       <button type="button" data-ac-period="year" aria-pressed="false">年线</button>
     </div>
-    <figcaption>账面值本身，不是收益率。每根 K 线：开 = 上期收盘（首根 = 当期收盘），高 / 低 = 期内每日读数的最大 / 最小，收 = 期末读数——只有每日一个总资产读数，所以日线没有上下影线。日线一根 = 一天实测；周 / 月 / 年线把区间内每日读数合并成一根。下方副图柱 = 每根 K 线的变动额（|收 − 开|），红涨绿跌。拖动底部横轴 / 右侧纵轴可调整每格单位长度。虚线表示没有逐日数据，空心圆是孤立记录。</figcaption>
+    <figcaption>账面值本身，不是收益率。每根 K 线：开 = 上期收盘（首根 = 当期收盘），高 / 低 = 期内每日读数的最大 / 最小，收 = 期末读数——只有每日一个总资产读数，所以日线没有上下影线。日线一根 = 一天（实测或模拟）；周 / 月 / 年线把区间内每日读数合并成一根。下方副图柱 = 每根 K 线的变动额（|收 − 开|），红涨绿跌。斜纹蜡烛与底色带 = 虚构模拟：2025-06-09 起无逐日记录，按「起点 ¥0，2025-09 起每月 1 号存入约 ¥1,017，余额年化 4.3% 复利」补齐（经孤立记录校准），每月存款日会看到一根突增的红蜡烛，不是真实数据；空心圆是孤立记录；虚线表示没有逐日数据。拖动底部横轴 / 右侧纵轴可调整每格单位长度。</figcaption>
   </figure>
   <noscript>{fig("assets.svg", "资产走势（账面值）", "账面值本身，不是收益率。")}</noscript>
   <script id="ac-data" type="application/json">{ac_json}</script>
   <script id="ac-base" type="application/json">"{ac_base}"</script>
+  <script id="ac-sim" type="application/json">{ac_sim_json}</script>
 
   <h2>资产构成</h2>
   <table>
