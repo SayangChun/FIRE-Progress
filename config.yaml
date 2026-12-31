@@ -341,13 +341,13 @@ price:
 stablecoin:
   enabled: true
   holdings:
-    - {asset: USDT, amount: 503.42}
-    - {asset: USDC, amount: 502.07}
+    - {asset: USDT, amount: 506.70}
+    - {asset: USDC, amount: 505.35}
   # 分档年化：每币前 500u 10%、超出约 2%；必须留 up_to_units: null 兜底
   yield_tiers:
     - {up_to_units: 500, rate: 0.10}
     - {up_to_units: null, rate: 0.02}
-  snapshot_date: "2026-12-07" # 手动报数日期
+  snapshot_date: "2026-12-31" # 手动报数日期
   note: "预留用于在标普500 显著回撤时场内加仓，或场外申购额度放开时大额申购。"
 
 # ------------------------------------------------------------
@@ -365,8 +365,8 @@ broker_wealth:
 cash_cny:
   enabled: true
   # 余额宝活钱（已剔除小荷包）；买券商理财的 ¥10,000 属池内划转
-  balance_cny: 2965.99
-  snapshot_date: "2026-12-07" # 手动报数日期
+  balance_cny: 2949.13
+  snapshot_date: "2026-12-31" # 手动报数日期
   note: "余额宝活钱；日常花销与标普500 定投（¥1/天）从这里扣，余额有小幅变化，由本人不定期更新。已剔除支付宝小荷包（见应急储备）。"
 
 # ------------------------------------------------------------
