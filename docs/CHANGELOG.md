@@ -2483,3 +2483,21 @@ OKX 剩 **503.42 USDT + 502.07 USDC**，两边各自「前 500u 走 10% 固定�
 ### 验证
 
 12 支回归测试全绿（逐项断言合计 457 项）；`scripts/notify.py --dry-run` 用真实 `data/` 预览正常（2027-01-01：总资产 ¥29,550.19，较上一条记录 −¥46.81，−0.16%）。
+
+---
+
+## 2027-01-01（续）：移除每日邮件摘要功能
+
+### 来源（本人原话，原文照录）
+
+> 算了，不要这个发每日收益信息功能了，请删除
+
+### 处理
+
+- 整体移除同日新增的每日邮件摘要（`44fc8c6` 引入）：删除 `scripts/notify.py`、`tests/test_notify.py`、`.github/workflows/notify.yml`；`update.yml` verify job 移除「每日邮件摘要回归测试」步骤；`config.yaml` 移除 `notify` 段；`docs/DESIGN.md` §4 自动化与 §6 代码结构移除相关描述，回归测试计数回退（12 → 11 支）。
+- GitHub Secrets 中的 `NOTIFY_MAIL_*` 如已配置可保留或自行删除，仓库不再读取。
+- 其余功能（行情抓取、README/看板渲染、提交门控、静态页、K 线）不受影响。
+
+### 验证
+
+11 支回归测试全绿（逐项断言合计 400 项）；`update.yml` / `config.yaml` 中已无 notify 引用。

@@ -520,16 +520,3 @@ automation:
   min_commit_delta_ratio: 0.003 # 总资产变动达到 0.3% 才提交
   min_commit_delta_cny: 1.0 # 绝对下限，防止资产很小时被分币级波动触发
   # 另外：跨天必定提交一次，保证进度曲线每天至少有一个数据点。
-
-# ------------------------------------------------------------
-# 每日邮件摘要（scripts/notify.py + .github/workflows/notify.yml）
-#   每天 21:30 左右（北京时间）一封邮件：总资产与各分项较上一条记录的变动、
-#   三个门槛进度、每小时被动收入（含提取率对照）与数据源告警。
-#   数字只来自 data/ 已提交快照，与 README / 静态页同源同口径，不重新抓行情。
-#   凭证一律放 GitHub Secrets，绝不写进仓库：
-#     NOTIFY_MAIL_HOST / NOTIFY_MAIL_PORT / NOTIFY_MAIL_USER /
-#     NOTIFY_MAIL_PASS / NOTIFY_MAIL_TO
-#   没配凭证时自动跳过发送，本地与 CI 都不受影响。
-# ------------------------------------------------------------
-notify:
-  enabled: true
