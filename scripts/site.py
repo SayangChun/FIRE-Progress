@@ -1594,8 +1594,8 @@ CHART_JS = r"""
         view = clampView({ a: anchorT - ns * frac, b: anchorT + ns * (1 - frac) });
       } else {
         var ady = (e.clientY - axisDrag.sy) / r.height * H;
-        // 下拖 = 拉长纵轴（每格占更多像素 → 放大），上拖 = 压缩（缩小）
-        var fy = Math.exp(-ady * 0.0075);
+        // 上拖 = 拉长纵轴（每格占更多像素 → 放大），下拖 = 压缩（缩小）
+        var fy = Math.exp(ady * 0.0075);
         var rng = axisDrag.yHi - axisDrag.yLo;
         var py0 = (axisDrag.sy - r.top) / r.height * H;
         var yfrac = Math.min(Math.max((py0 - PT) / MAIN_H, 0), 1);

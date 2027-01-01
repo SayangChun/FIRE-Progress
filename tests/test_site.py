@@ -243,6 +243,9 @@ for ctl in ('data-ac-period="day"', 'data-ac-period="week"',
     assert ctl in zoom_html, f"K 线缺控件 {ctl}"
 # 红涨绿跌：涨用红（--k-up）、跌用绿（--k-down），与页面盈亏配色分开
 assert "--k-up: #dc2626" in zoom_html and "--k-down: #16a34a" in zoom_html, "K 线红涨绿跌配色缺失"
+# 纵轴拖动方向：上拖放大（fy < 1，可见金额区间变窄）、下拖缩小（fy > 1）
+assert "var fy = Math.exp(ady * 0.0075);" in zoom_html, "纵轴上拖应放大、下拖应缩小"
+assert "Math.exp(-ady" not in zoom_html, "纵轴拖动方向不应再是反的"
 
 # 10. 虚构模拟段（2025-06-09 → 首条逐日记录）：
 #     起点 ¥0，2025-09 入学起每月 1 号存入生活费结余（约 ¥1,017），余额按 4.3% 年化逐日复利；
