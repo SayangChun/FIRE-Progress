@@ -2462,3 +2462,24 @@ OKX 剩 **503.42 USDT + 502.07 USDC**，两边各自「前 500u 走 10% 固定�
 
 11 支回归测试全绿；无头 Chrome 验证纵轴上拖 50px 刻度 ¥5,000/格 → ¥2,500/格（放大）、
 下拖 50px → ¥10,000/格（缩小）。
+
+---
+
+## 2027-01-01：新增每日邮件摘要（每天把收益与进度推到手机）
+
+### 来源（本人原话，原文照录）
+
+> 我想要这个项目每天能给我的手机上面发当天的收益等信息，这样我就可以每天了解自己的情况，请实现
+>
+> （补充）发邮箱也行，哪个更好实现就选哪个
+
+### 处理
+
+- 新增 `scripts/notify.py`：只读 `data/latest.json` 与 `data/history.json`（不重新抓行情，数字与 README / 静态页同源同口径），组装并发送日报邮件。内容：总资产与六个分项「较上一条记录（严格早于当天）」的变动（金额，百分比）、三个门槛进度、每小时被动收入（含 4.3% 提取率对照，标注绝不参与 FIRE 目标）、数据源告警；masked 模式下金额一律「已隐藏」、百分比保留；HTML 遵守涨红跌绿。SMTP 凭证全部走环境变量（GitHub Secrets：`NOTIFY_MAIL_HOST / PORT / USER / PASS / TO`），没配置就自动跳过（exit 0），不影响主链路；`--dry-run` 本地预览（放在凭证检查之前，无凭证也能预览）。
+- 新增 `.github/workflows/notify.yml`：每天 13:30 UTC（约 21:30 北京时间，GitHub schedule 有延迟属正常）运行，`permissions: contents: read`，支持 `workflow_dispatch` 手动触发发送。
+- 新增 `tests/test_notify.py`（56 项断言）：钉住基准选取（严格早于当天、乱序可用）、差额口径（`+¥27.04，+0.09%` / `±¥0.00` / 无基准 `—`）、主题与正文文案、masked 模式、goals 缺失兜底、HTML 涨红跌绿与告警转义、MIME 组装（UTF-8 主题、发件人、收件人、text+html 两部分）；不联网、不读真实时钟。
+- `update.yml` verify job 增跑 `tests/test_notify.py`；`config.yaml` 新增 `notify.enabled` 开关与 Secrets 说明；`docs/DESIGN.md` §4 自动化、§6 代码结构同步（回归测试 11 → 12 支）。
+
+### 验证
+
+12 支回归测试全绿（逐项断言合计 457 项）；`scripts/notify.py --dry-run` 用真实 `data/` 预览正常（2027-01-01：总资产 ¥29,550.19，较上一条记录 −¥46.81，−0.16%）。

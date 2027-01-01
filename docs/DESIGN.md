@@ -173,7 +173,7 @@ config/life_plan ──► Σ items ──► 月开销 ──► × 12 ÷ 4.3% 
 
 ```
 verify ──► 用 tests/fixtures 跑 update.py --mock
-            + 11 个回归测试脚本（逐项断言合计 403 项）
+            + 12 个回归测试脚本（逐项断言合计 457 项）
             + 时间独立性检查（AST 扫描：测试不许读真实时钟）
             ↓ 全过才继续
 update ──► 抓数据 → 计算 → 落盘 → 重渲染 README / SVG → 提交并推送
@@ -188,6 +188,14 @@ update ──► 抓数据 → 计算 → 落盘 → 重渲染 README / SVG → 
 - **容错**：行情源失败自动切下一个；汇率全挂用兜底值并标注；快照过期保留数据并告警。
   「拿不到数据」与「余额为 0」严格区分。
 - **隐私**：`privacy.mode: full` 公开精确金额；改成 `masked` 只显示百分比与进度条。
+
+另有一个独立工作流 `.github/workflows/notify.yml`：每天 13:30 UTC（约 21:30 北京时间，
+GitHub schedule 有几分钟到几十分钟延迟属正常）跑 `scripts/notify.py`，发一封日报邮件——
+总资产与各分项「较上一条记录（严格早于当天）」的变动（金额，百分比）、三个门槛进度、
+每小时被动收入（含提取率对照）、数据源告警。只读 `data/` 已提交快照，与 README 同源
+同口径，不重新抓行情。SMTP 凭证全部走仓库 Secrets（`NOTIFY_MAIL_HOST / PORT / USER /
+PASS / TO`），没配置时自动跳过（exit 0）；`notify.enabled` 可整体关闭；
+`scripts/notify.py --dry-run` 本地预览邮件内容。
 
 ---
 
@@ -256,11 +264,12 @@ FIRE-Progress/
 │   ├── blocks.py            # README 小节文案
 │   ├── render.py            # 组装并替换进 README
 │   ├── site.py              # 静态页（K 线、缩放、悬停）
+│   ├── notify.py            # 每日邮件摘要（读 data/ 快照，SMTP 发送）
 │   ├── update.py            # 主入口
 │   └── sources/             # sp500 / ndx100 / price 抓取
 ├── data/                    # history.json / latest.json
 ├── reports/                 # 四张 SVG
-└── tests/                   # 11 个回归脚本 + fixtures
+└── tests/                   # 12 个回归脚本 + fixtures
 ```
 
 > `net.py` 不能叫 `http.py`：脚本目录进入 `sys.path[0]` 会覆盖标准库 `http` 包。
